@@ -6935,7 +6935,7 @@ function openUnitInfo(unit, addToHistory = true) {
         throw new Error(data.error || "Could not load unit information.");
       }
 
-      const units = data.units || [];
+      const units = data.unitInfo || data.units || [];
 
       const found = units.find(
         (u) =>
