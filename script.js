@@ -177,26 +177,27 @@ function getOperationalCheckDayInfo() {
     if (part.type !== "literal") data[part.type] = part.value;
   });
 
-  let date = new Date(
+  const date = new Date(Date.UTC(
     Number(data.year),
     Number(data.month) - 1,
     Number(data.day),
-  );
+  ));
   const hour = Number(data.hour || 0);
   const minute = Number(data.minute || 0);
 
   // The apparatus check day resets at 06:30 Eastern.
   // Before 06:30, we still treat it as the previous check day.
   if (hour < 6 || (hour === 6 && minute < 30)) {
-    date.setDate(date.getDate() - 1);
+    date.setUTCDate(date.getUTCDate() - 1);
   }
 
-  const weekday = date
-    .toLocaleDateString("en-US", { weekday: "long" })
-    .toUpperCase();
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+  }).format(date).toUpperCase();
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
 
   return {
     date: `${y}-${m}-${d}`,
@@ -719,14 +720,44 @@ function getBaseDutyShift() {
 function getBaseDutyShiftChoices(base = getBaseDutyBase()) {
   return normalizeBaseText(base) === "98"
     ? [
-        { value: "DAY", label: "Day" },
-        { value: "MINI", label: "Mini" },
-        { value: "NIGHT", label: "Night" }
+        { value: "DAY", label: "Day", hours: "7:00 AM - 5:00 PM" },
+        { value: "MINI", label: "Mini", hours: "5:00 PM - 9:00 PM" },
+        { value: "NIGHT", label: "Night", hours: "9:00 PM - 7:00 AM" }
       ]
     : [
-        { value: "DAY", label: "Day" },
-        { value: "NIGHT", label: "Night" }
+        { value: "DAY", label: "Day", hours: "7:00 AM - 7:00 PM" },
+        { value: "NIGHT", label: "Night", hours: "7:00 PM - 7:00 AM" }
       ];
+}
+
+function getCurrentBaseDutyShift(base) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => {
+    if (part.type !== "literal") values[part.type] = part.value;
+  });
+  const minutes = Number(values.hour) * 60 + Number(values.minute);
+
+  if (normalizeBaseText(base) === "98") {
+    if (minutes >= 420 && minutes < 1020) return "DAY";
+    if (minutes >= 1020 && minutes < 1260) return "MINI";
+    return "NIGHT";
+  }
+  return minutes >= 420 && minutes < 1140 ? "DAY" : "NIGHT";
+}
+
+function formatBaseDutyShiftLabel(shift, base = getBaseDutyBase()) {
+  const value = String(shift || "").toUpperCase();
+  const choice = getBaseDutyShiftChoices(base).find(item => item.value === value);
+  if (choice) return `${choice.label} Shift (${choice.hours})`;
+  if (value === "GENERAL") return "Shared";
+  if (value === "ALL") return "All shifts";
+  return value;
 }
 
 function renderBaseDutiesPage() {
@@ -795,12 +826,15 @@ function updateBaseDutyShiftPicker() {
     return;
   }
   const currentShift = selector.value;
+  const choices = getBaseDutyShiftChoices(base);
   selector.innerHTML = `
     <option value="" selected disabled>Choose a shift</option>
-    ${getBaseDutyShiftChoices().map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
+    ${choices.map(shift => `<option value="${shift.value}">${shift.label} (${shift.hours})</option>`).join("")}
   `;
-  if (getBaseDutyShiftChoices().some(shift => shift.value === currentShift)) {
+  if (choices.some(shift => shift.value === currentShift)) {
     selector.value = currentShift;
+  } else {
+    selector.value = getCurrentBaseDutyShift(base);
   }
   picker.classList.remove("hidden");
 }
@@ -827,8 +861,7 @@ function beginBaseDutyCheck() {
     showToast("Select your shift for today.", "error");
     return;
   }
-  const label = shift === "GENERAL" ? "General" : shift === "MINI" ? "Mini" : shift === "NIGHT" ? "Night" : "Day";
-  document.getElementById("baseDutyCurrentShift").textContent = `Shift: ${label}`;
+  document.getElementById("baseDutyCurrentShift").textContent = `Shift: ${formatBaseDutyShiftLabel(shift)}`;
   document.getElementById("baseDutyShiftEntry").classList.add("hidden");
   document.getElementById("baseDutyCheckForm").classList.remove("hidden");
   loadBaseDuties();
@@ -1005,7 +1038,7 @@ function renderBaseDutyManager() {
       </select>
       <select id="baseDutyManagerShift" aria-label="Filter by shift" onchange="renderBaseDutyManagerRows()">
         <option value="ALL">All Shifts</option>
-        ${shifts.map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
+        ${shifts.map(shift => `<option value="${shift.value}">${shift.label} (${shift.hours})</option>`).join("")}
         ${getBaseDutyBase() === "93" ? `<option value="GENERAL">Shared (legacy)</option>` : ""}
       </select>
       <select id="baseDutyManagerCategory" aria-label="Filter by category" onchange="renderBaseDutyManagerRows()">
@@ -1029,7 +1062,7 @@ function renderBaseDutyManager() {
       </select>
       <label for="baseDutyEditorShift">Shift</label>
       <select id="baseDutyEditorShift">
-        ${getBaseDutyShiftChoices().map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
+        ${shifts.map(shift => `<option value="${shift.value}">${shift.label} (${shift.hours})</option>`).join("")}
       </select>
       <fieldset class="base-duty-days-fieldset">
         <legend>Days of Week</legend>
@@ -1040,7 +1073,7 @@ function renderBaseDutyManager() {
               <span>${day[0]}${day.slice(1).toLowerCase()}</span>
             </label>`).join("")}
         </div>
-        <div class="muted">Select the days this duty should appear. Leave all unchecked to keep it unscheduled.</div>
+        <div class="muted">Leave all days unchecked to schedule this duty every day.</div>
       </fieldset>
       <label for="baseDutyEditorOrder">Sort Order</label>
       <input id="baseDutyEditorOrder" type="number" min="1" step="1" value="1" required>
@@ -1071,12 +1104,11 @@ function renderBaseDutyManagerRows() {
   const shiftFilter = document.getElementById("baseDutyManagerShift").value;
   const categoryFilter = document.getElementById("baseDutyManagerCategory").value;
   const filtered = baseDutyManagerItems.filter(duty => {
-    const hasDaySchedule = Array.isArray(duty.days);
-    const dutyDays = hasDaySchedule ? duty.days : [];
+    const dutyDays = Array.isArray(duty.days) ? duty.days : [];
     const dutyShift = String(duty.shift || "ALL").toUpperCase();
     const dutyCategory = String(duty.category || "Misc");
     const legacySharedShift = getBaseDutyBase() === "93" && dutyShift === "GENERAL" && ["DAY", "NIGHT"].includes(shiftFilter);
-    return (dayFilter === "ALL" || (hasDaySchedule ? dutyDays.includes(dayFilter) : true)) &&
+    return (dayFilter === "ALL" || dutyDays.length === 0 || dutyDays.includes(dayFilter)) &&
       (shiftFilter === "ALL" || dutyShift === shiftFilter || dutyShift === "ALL" || legacySharedShift) &&
       (categoryFilter === "ALL" || dutyCategory === categoryFilter);
   });
@@ -1087,13 +1119,12 @@ function renderBaseDutyManagerRows() {
   }
 
   const dayName = duty => {
-    if (!Array.isArray(duty.days)) return "Every day";
-    if (!duty.days.length) return "Not scheduled";
+    if (!Array.isArray(duty.days) || !duty.days.length) return "Every day";
     return duty.days.map(day => `${day[0]}${day.slice(1).toLowerCase()}`).join(", ");
   };
   const shiftName = duty => {
     const shift = String(duty.shift || "ALL").toUpperCase();
-    return shift === "ALL" ? "All shifts" : shift === "GENERAL" ? "Shared" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+    return formatBaseDutyShiftLabel(shift);
   };
 
   table.innerHTML = `
@@ -1125,7 +1156,7 @@ function updateBaseDutyEditorShifts(preferredShift = "") {
   const currentShift = preferredShift || shiftSelect.value;
   const shifts = getBaseDutyShiftChoices(baseSelect.value);
   shiftSelect.innerHTML = shifts
-    .map(shift => `<option value="${shift.value}">${shift.label}</option>`)
+    .map(shift => `<option value="${shift.value}">${shift.label} (${shift.hours})</option>`)
     .join("");
   shiftSelect.value = shifts.some(shift => shift.value === currentShift)
     ? currentShift

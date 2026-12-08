@@ -16,8 +16,22 @@ async function connectToDatabase() {
   return cachedDb;
 }
 
+function getEasternDateString() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => {
+    if (part.type !== "literal") values[part.type] = part.value;
+  });
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 function normalizeDate(input) {
-  if (!input) return new Date().toISOString().split("T")[0];
+  if (!input) return getEasternDateString();
 
   const raw = String(input).trim();
 

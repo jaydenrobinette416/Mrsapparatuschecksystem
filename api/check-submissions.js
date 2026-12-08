@@ -32,19 +32,19 @@ function getOperationalEasternDateString() {
     if (part.type !== "literal") data[part.type] = part.value;
   });
 
-  const date = new Date(Number(data.year), Number(data.month) - 1, Number(data.day));
+  const date = new Date(Date.UTC(Number(data.year), Number(data.month) - 1, Number(data.day)));
   const hour = Number(data.hour || 0);
   const minute = Number(data.minute || 0);
 
   // Apparatus check day resets at 06:30 Eastern.
   // Before 06:30, submissions still count for the previous check day.
   if (hour < 6 || (hour === 6 && minute < 30)) {
-    date.setDate(date.getDate() - 1);
+    date.setUTCDate(date.getUTCDate() - 1);
   }
 
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
 
   return `${y}-${m}-${d}`;
 }

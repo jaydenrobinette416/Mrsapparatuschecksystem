@@ -72,6 +72,7 @@ function buildDutyFilter(base, shift, day) {
     filter.$and.push({
       $or: [
         { days: { $exists: false } },
+        { days: { $size: 0 } },
         { days: day }
       ]
     });
