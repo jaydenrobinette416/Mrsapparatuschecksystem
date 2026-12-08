@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Maiden RescueOps</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="styles.css?v=20260609-expirations">
+<link rel="stylesheet" href="styles.css?v=20261208-core-checks">
 </head>
 <body>
 <div class="app-shell-header">
@@ -53,23 +53,13 @@
         <div class="home-hero">
             <div>
                 <div class="welcome" id="welcomeText"></div>
-                <div class="home-subtitle">Operations home for schedule, messages, fleet status and daily apparatus checks.</div>
+                <div class="home-subtitle">Operations home for messages, fleet status and daily apparatus checks.</div>
             </div>
         </div>
 
         <div class="home-layout">
             <div class="home-main">
                 <div class="home-top-row">
-                <div id="todayScheduleCard" class="schedule-card">
-                    <div class="schedule-card-header">
-                        <div>
-                            <h2>Who&apos;s Working Today</h2>
-                            <div class="schedule-card-subtitle" id="todayScheduleDate">Loading today&apos;s crew...</div>
-                        </div>
-                    </div>
-                    <div id="todaySchedule">Loading schedule...</div>
-                </div>
-
                 <div id="messageBoard"></div>
                 </div>
             </div>
@@ -79,18 +69,13 @@
                     <div class="home-card-title">Quick Actions</div>
                     <div class="home-action-grid">
                         <button onclick="showApparatusPage()">Apparatus Checks</button>
-                        <button onclick="showSchedulePage()">Schedule Calendar</button>
-                        <button onclick="showOpenShiftsPage()">Open Shifts</button>
-                        <button onclick="showExpirationsPage()">Expirations</button>
                         <button onclick="showFleetMap()">Fleet Map</button>
                         <button id="unitInfoDashboardBtn" class="hidden" onclick="showFleetInfo()">Unit Information</button>
-                        <button onclick="loadTodaySchedule()">Refresh Schedule</button>
                     </div>
                 </div>
 
                 <div class="home-card">
                     <div class="home-card-title">System Status</div>
-                    <div class="home-status-row"><span>Schedule Sync</span><strong id="scheduleStatusText">Checking</strong></div>
                     <div class="home-status-row"><span>Messages</span><strong>Online</strong></div>
                     <div class="home-status-row"><span>Checks</span><strong>Ready</strong></div>
                 </div>
@@ -106,66 +91,12 @@
         <div id="adminViewSwitch"></div>
         <div id="fleetQuickButtons" class="fleet-action-grid">
             <button onclick="showDashboard()">Home</button>
-            <button onclick="showSchedulePage()">Schedule Calendar</button>
-            <button onclick="showOpenShiftsPage()">Open Shifts</button>
             <button onclick="showFleetMap()">Fleet Map</button>
         </div>
         <div class="grid" id="apparatusGrid"></div>
         <button class="back-btn" onclick="showDashboard()">Back to Home</button>
     </div>
 
-
-<div id="scheduleView" class="panel hidden">
-        <div class="unit-title">Schedule Calendar</div>
-        <div class="muted center-text">Monthly view of all scheduled shifts.</div>
-
-        <div class="schedule-page-toolbar">
-            <button type="button" class="small-btn" onclick="changeScheduleMonth(-1)">Previous Month</button>
-            <div id="scheduleCalendarTitle" class="schedule-calendar-title">Loading...</div>
-            <button type="button" class="small-btn" onclick="changeScheduleMonth(1)">Next Month</button>
-        </div>
-
-        <div id="scheduleCalendar" class="schedule-calendar-wrap">Loading schedule calendar...</div>
-
-        <div class="fleet-action-grid">
-            <button onclick="showDashboard()">Home</button>
-            <button onclick="showOpenShiftsPage()">Open Shifts</button>
-            <button onclick="loadScheduleCalendar()">Refresh Calendar</button>
-        </div>
-
-        <button class="back-btn" onclick="showDashboard()">Back to Home</button>
-    </div>
-
-<div id="openShiftsView" class="panel hidden">
-        <div class="unit-title">Open Shifts</div>
-        <div id="openShiftsSubtitle" class="muted center-text">Checking schedule...</div>
-
-        <div id="openShiftsList" class="open-shifts-list">Loading open shifts...</div>
-
-        <div class="fleet-action-grid">
-            <button onclick="showDashboard()">Home</button>
-            <button onclick="showSchedulePage()">Schedule Calendar</button>
-            <button onclick="loadOpenShifts()">Refresh Open Shifts</button>
-        </div>
-
-        <button class="back-btn" onclick="showDashboard()">Back to Home</button>
-    </div>
-
-
-<div id="expirationsView" class="panel hidden">
-        <div class="unit-title">Expirations</div>
-        <div class="muted center-text">Medical bag and apparatus expiration tracking.</div>
-
-        <div class="fleet-action-grid">
-            <button onclick="showDashboard()">Home</button>
-            <button onclick="loadExpirationsDashboard()">Refresh Expirations</button>
-        </div>
-
-        <div id="expirationsSummary"></div>
-        <div id="expirationsContent">Loading expirations...</div>
-
-        <button class="back-btn" onclick="showDashboard()">Back to Home</button>
-    </div>
 
 <div id="checkView" class="panel hidden">
         <div id="checkForm"></div>
@@ -179,6 +110,6 @@
         <div id="fleetContent"></div>
     </div>
 
-<script src="script.js?v=20260609-expirations"></script>
+<script src="script.js?v=20261208-core-checks"></script>
 </body>
 </html>
