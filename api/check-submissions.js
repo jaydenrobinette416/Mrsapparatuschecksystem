@@ -60,13 +60,17 @@ function getEasternTimeString() {
   });
 }
 
-function getSubmittedEndingMileage(responses) {
+function getSubmittedUnitMileage(responses) {
   const rows = Array.isArray(responses) ? responses : [];
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const response = rows[index] || {};
-    if (!/\bEND[_\s-]*MILEAGE\b/i.test(String(response.type || ""))) continue;
+    const itemName = String(response.item || "").trim().toLowerCase();
+    if (!["miles", "mileage"].includes(itemName)) continue;
+    if (!/(^|,)\s*NUMBER\s*(,|$)/i.test(String(response.type || ""))) continue;
 
-    const match = String(response.value || "").match(/Ending Mileage\s*:\s*([\d,]+(?:\.\d+)?)/i);
+    const value = String(response.value || "");
+    const match = value.match(/(?:^|\|\s*)Number\s*:\s*([\d,]+(?:\.\d+)?)/i) ||
+      value.trim().match(/^([\d,]+(?:\.\d+)?)$/);
     if (!match) continue;
 
     const mileage = match[1].replace(/,/g, "");
@@ -213,13 +217,13 @@ module.exports = async function handler(req, res) {
         .collection("checkSubmissions")
         .insertOne(submission);
 
-      const endingMileage = getSubmittedEndingMileage(submission.responses);
+      const submittedMileage = getSubmittedUnitMileage(submission.responses);
       let mileageSyncError = "";
-      if (endingMileage) {
+      if (submittedMileage) {
         try {
           const unitInfo = db.collection("unitInfo");
           const mileageUpdate = {
-            mileage: endingMileage,
+            mileage: submittedMileage,
             updatedAt: now
           };
           const updatedUnitInfo = await unitInfo.updateMany(
@@ -239,7 +243,7 @@ module.exports = async function handler(req, res) {
             { unit: submission.unit, type: /^MILES$/i },
             {
               $set: {
-                currentValue: endingMileage,
+                currentValue: submittedMileage,
                 updatedAt: now
               }
             }
@@ -292,7 +296,7 @@ module.exports = async function handler(req, res) {
         id: result.insertedId,
         checkDate: submission.checkDate,
         checkTime: submission.checkTime,
-        mileageUpdated: Boolean(endingMileage) && !mileageSyncError,
+        mileageUpdated: Boolean(submittedMileage) && !mileageSyncError,
         mileageSyncError
       });
     }
