@@ -16,6 +16,25 @@ async function connectToDatabase() {
   return cachedDb;
 }
 
+function getCheckMileageValue(responses, acceptedNames) {
+  const rows = Array.isArray(responses) ? responses : [];
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const response = rows[index] || {};
+    const name = String(response.item || "").trim().toLowerCase();
+    if (!acceptedNames.has(name)) continue;
+    if (!/(^|,)\s*NUMBER\s*(,|$)/i.test(String(response.type || ""))) continue;
+
+    const value = String(response.value || "");
+    const match = value.match(/(?:^|\|\s*)Number\s*:\s*([\d,]+(?:\.\d+)?)/i) ||
+      value.trim().match(/^([\d,]+(?:\.\d+)?)$/);
+    if (!match) continue;
+
+    const mileage = match[1].replace(/,/g, "");
+    if (Number.isFinite(Number(mileage))) return mileage;
+  }
+  return "";
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
@@ -39,10 +58,44 @@ module.exports = async function handler(req, res) {
         .sort({ unit: 1 })
         .toArray();
 
+      const unitNames = [...new Set(data.map(info => String(info.unit || "").trim()).filter(Boolean))];
+      const latestChecks = unitNames.length
+        ? await db.collection("checkSubmissions").aggregate([
+            { $match: { unit: { $in: unitNames } } },
+            { $sort: { createdAt: -1 } },
+            {
+              $group: {
+                _id: "$unit",
+                createdAt: { $first: "$createdAt" },
+                responses: { $first: "$responses" }
+              }
+            }
+          ]).toArray()
+        : [];
+      const checksByUnit = new Map(latestChecks.map(check => [String(check._id), check]));
+      const enrichedData = data.map(info => {
+        const latestCheck = checksByUnit.get(String(info.unit || ""));
+        if (!latestCheck) return info;
+
+        const checkTime = new Date(latestCheck.createdAt || 0).getTime();
+        const infoTime = new Date(info.updatedAt || info.createdAt || 0).getTime();
+        const checkIsNewer = !infoTime || checkTime >= infoTime;
+        const mileageFromCheck = getCheckMileageValue(latestCheck.responses, new Set(["miles", "mileage"]));
+        const serviceMileageFromCheck = getCheckMileageValue(latestCheck.responses, new Set(["service mileage"]));
+
+        return {
+          ...info,
+          mileage: checkIsNewer && mileageFromCheck ? mileageFromCheck : info.mileage || mileageFromCheck || "",
+          serviceMileage: checkIsNewer && serviceMileageFromCheck
+            ? serviceMileageFromCheck
+            : info.serviceMileage || serviceMileageFromCheck || ""
+        };
+      });
+
       return res.status(200).json({
         ok: true,
-        count: data.length,
-        unitInfo: data
+        count: enrichedData.length,
+        unitInfo: enrichedData
       });
     }
 
