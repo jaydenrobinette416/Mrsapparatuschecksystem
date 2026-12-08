@@ -57,6 +57,12 @@ function normalizeDays(value) {
   return [...new Set(value.map(day => String(day).trim().toUpperCase()).filter(day => weekdays.includes(day)))];
 }
 
+function parseOptionalOrder(value) {
+  if (value === undefined || value === null || String(value).trim() === "") return null;
+  const order = Number(value);
+  return Number.isInteger(order) && order > 0 ? order : NaN;
+}
+
 function buildDutyFilter(base, shift, day) {
   const validShifts = [{ shift }, { shift: { $exists: false } }];
   if (base === "93" && shift !== "GENERAL") validShifts.push({ shift: "GENERAL" });
@@ -167,11 +173,12 @@ module.exports = async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "Duty title must be 1 to 200 characters" });
         }
 
-        const order = Number.isFinite(Number(body.order)) && Number(body.order) > 0
-          ? Number(body.order)
-          : await duties.countDocuments({ base, shift });
+        const order = parseOptionalOrder(body.order);
+        if (Number.isNaN(order)) {
+          return res.status(400).json({ ok: false, error: "Sort order must be a positive whole number" });
+        }
         const now = new Date();
-        const result = await duties.insertOne({
+        const duty = {
           base,
           shift,
           title,
@@ -179,12 +186,13 @@ module.exports = async function handler(req, res) {
           description: String(body.description || "").trim().slice(0, 2000),
           category: String(body.category || "Misc").trim().slice(0, 80),
           days: normalizeDays(body.days),
-          order,
           required: body.required !== false,
           active: body.active !== false,
           createdAt: now,
           updatedAt: now
-        });
+        };
+        if (order !== null) duty.order = order;
+        const result = await duties.insertOne(duty);
         return res.status(201).json({ ok: true, id: result.insertedId });
       }
 
@@ -206,10 +214,16 @@ module.exports = async function handler(req, res) {
           active: body.active !== false,
           updatedAt: new Date()
         };
-        if (Number.isFinite(Number(body.order)) && Number(body.order) > 0) {
-          update.order = Number(body.order);
+        const updateOperation = { $set: update };
+        if (body.order !== undefined) {
+          const order = parseOptionalOrder(body.order);
+          if (Number.isNaN(order)) {
+            return res.status(400).json({ ok: false, error: "Sort order must be a positive whole number" });
+          }
+          if (order === null) updateOperation.$unset = { order: "" };
+          else update.order = order;
         }
-        await duties.updateOne({ _id: new ObjectId(id), base }, { $set: update });
+        await duties.updateOne({ _id: new ObjectId(id), base }, updateOperation);
         return res.status(200).json({ ok: true });
       }
 

@@ -1076,7 +1076,7 @@ function renderBaseDutyManager() {
         <div class="muted">Leave all days unchecked to schedule this duty every day.</div>
       </fieldset>
       <label for="baseDutyEditorOrder">Sort Order</label>
-      <input id="baseDutyEditorOrder" type="number" min="1" step="1" value="1" required>
+      <input id="baseDutyEditorOrder" type="number" min="1" step="1" placeholder="Optional">
       <div class="base-duty-editor-toggles">
         <label><input id="baseDutyEditorRequired" type="checkbox" checked> Required</label>
         <label><input id="baseDutyEditorActive" type="checkbox" checked> Active</label>
@@ -1127,25 +1127,41 @@ function renderBaseDutyManagerRows() {
     return formatBaseDutyShiftLabel(shift);
   };
 
-  table.innerHTML = `
-    <table class="base-duty-table">
-      <thead><tr><th>ID</th><th>Title</th><th>Day</th><th>Shift</th><th>Category</th><th>Order</th><th>Required</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>${filtered.map((duty, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td><strong>${escapeHtml(duty.title || duty.name || "Duty")}</strong>${duty.description ? `<div class="muted">${escapeHtml(duty.description)}</div>` : ""}</td>
-          <td>${escapeHtml(dayName(duty))}</td>
-          <td>${escapeHtml(shiftName(duty))}</td>
-          <td>${escapeHtml(duty.category || "Misc")}</td>
-          <td>${escapeHtml(duty.order || 1)}</td>
-          <td>${duty.required === false ? "Optional" : "Required"}</td>
-          <td>${duty.active === false ? "Inactive" : "Active"}</td>
-          <td class="base-duty-actions">
-            <button type="button" class="small-btn" onclick="openBaseDutyEditor('${escapeHtml(duty._id)}')">Edit</button>
-            <button type="button" class="small-btn danger-btn" onclick="deleteBaseDuty('${escapeHtml(duty._id)}')">Delete</button>
-          </td>
-        </tr>`).join("")}</tbody>
-    </table>`;
+  const dayGroups = dayFilter === "ALL"
+    ? [
+        {
+          label: "Every Day",
+          duties: filtered.filter(duty => !Array.isArray(duty.days) || duty.days.length === 0)
+        },
+        ...["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+          .map(day => ({
+            label: `${day[0]}${day.slice(1).toLowerCase()}`,
+            duties: filtered.filter(duty => Array.isArray(duty.days) && duty.days.includes(day))
+          }))
+      ].filter(group => group.duties.length)
+    : [{ label: `${dayFilter[0]}${dayFilter.slice(1).toLowerCase()}`, duties: filtered }];
+
+  table.innerHTML = dayGroups.map(group => `
+    <section class="base-duty-day-group">
+      <h3>${escapeHtml(group.label)}</h3>
+      <table class="base-duty-table">
+        <thead><tr><th>Title</th><th>Day</th><th>Shift</th><th>Category</th><th>Order</th><th>Required</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>${group.duties.map(duty => `
+          <tr>
+            <td><strong>${escapeHtml(duty.title || duty.name || "Duty")}</strong>${duty.description ? `<div class="muted">${escapeHtml(duty.description)}</div>` : ""}</td>
+            <td>${escapeHtml(dayName(duty))}</td>
+            <td>${escapeHtml(shiftName(duty))}</td>
+            <td>${escapeHtml(duty.category || "Misc")}</td>
+            <td>${escapeHtml(duty.order ?? "Not set")}</td>
+            <td>${duty.required === false ? "Optional" : "Required"}</td>
+            <td>${duty.active === false ? "Inactive" : "Active"}</td>
+            <td class="base-duty-actions">
+              <button type="button" class="small-btn" onclick="openBaseDutyEditor('${escapeHtml(duty._id)}')">Edit</button>
+              <button type="button" class="small-btn danger-btn" onclick="deleteBaseDuty('${escapeHtml(duty._id)}')">Delete</button>
+            </td>
+          </tr>`).join("")}</tbody>
+      </table>
+    </section>`).join("");
 }
 
 function updateBaseDutyEditorShifts(preferredShift = "") {
@@ -1176,8 +1192,8 @@ function openBaseDutyEditor(id = "") {
   const existingShift = duty ? String(duty.shift || "").toUpperCase() : "";
   updateBaseDutyEditorShifts(existingShift);
   document.getElementById("baseDutyEditorOrder").value = duty
-    ? duty.order || 1
-    : Math.max(0, ...baseDutyManagerItems.map(item => Number(item.order) || 0)) + 1;
+    ? duty.order || ""
+    : "";
   document.getElementById("baseDutyEditorRequired").checked = duty ? duty.required !== false : true;
   document.getElementById("baseDutyEditorActive").checked = duty ? duty.active !== false : true;
   const selectedDays = new Set(duty && Array.isArray(duty.days) ? duty.days : []);
@@ -1205,7 +1221,7 @@ async function saveBaseDutyEditor(event) {
     category: document.getElementById("baseDutyEditorCategory").value.trim() || "Misc",
     shift: document.getElementById("baseDutyEditorShift").value,
     days: Array.from(document.querySelectorAll(".baseDutyEditorDay:checked")).map(input => input.value),
-    order: Number(document.getElementById("baseDutyEditorOrder").value),
+    order: document.getElementById("baseDutyEditorOrder").value.trim(),
     required: document.getElementById("baseDutyEditorRequired").checked,
     active: document.getElementById("baseDutyEditorActive").checked
   };

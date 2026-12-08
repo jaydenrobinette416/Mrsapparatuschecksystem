@@ -649,6 +649,19 @@ textarea {
   font-size: 14px;
 }
 
+.base-duty-day-group + .base-duty-day-group {
+  margin-top: 20px;
+}
+
+.base-duty-day-group h3 {
+  margin: 0;
+  padding: 10px 12px;
+  background: #13233a;
+  border-left: 4px solid #60a5fa;
+  color: #f8fafc;
+  font-size: 15px;
+}
+
 .base-duty-table th,
 .base-duty-table td {
   padding: 10px;
