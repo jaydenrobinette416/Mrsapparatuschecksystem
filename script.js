@@ -5,6 +5,9 @@ let signaturePadHasInk = false;
 let currentCheckBase = "";
 let currentCheckUnit = "";
 let baseDutyItems = [];
+let baseDutyManagerItems = [];
+let baseDutyHistoryItems = [];
+let baseDutyEditingId = "";
 
 // Replace this with your real Vercel API URL.
 const API_URL = "https://apparatus-api.vercel.app";
@@ -702,6 +705,12 @@ function getBaseDutyBase() {
   return normalizeBaseText((selector && selector.value) || currentUser.base);
 }
 
+function getBaseDutyShift() {
+  if (getBaseDutyBase() !== "98") return "GENERAL";
+  const selector = document.getElementById("baseDutyShiftSelect");
+  return selector ? selector.value : "";
+}
+
 function renderBaseDutiesPage() {
   const content = document.getElementById("baseDutiesContent");
   const admin = isAdminUser();
@@ -713,7 +722,7 @@ function renderBaseDutiesPage() {
       <div class="base-duty-base-control">
         <label for="baseDutyBaseSelect">Base</label>
         ${admin
-          ? `<select id="baseDutyBaseSelect" onchange="loadBaseDuties()">
+          ? `<select id="baseDutyBaseSelect" onchange="changeBaseDutyBase()">
               <option value="93">Base 93</option>
               <option value="98">Base 98</option>
             </select>`
@@ -724,63 +733,160 @@ function renderBaseDutiesPage() {
         <button class="small-btn" onclick="showApparatusPage()">Apparatus Checks</button>
       </div>
     </div>
-    <div id="baseDutyStatus" class="muted base-duty-status">Loading today's duties...</div>
-    <div id="baseDutyList" class="base-duty-list"></div>
-    ${admin ? `
-      <form class="base-duty-admin" onsubmit="addBaseDuty(event)">
-        <label for="newBaseDuty">Add a duty</label>
-        <div class="base-duty-add-row">
-          <input id="newBaseDuty" maxlength="200" placeholder="Enter a base duty">
-          <button type="submit">Add Duty</button>
+    <div class="base-duty-tabs">
+      <button type="button" class="base-duty-tab active" data-tab="checkoff" onclick="changeBaseDutyTab('checkoff')">Daily Checkoff</button>
+      ${admin ? `
+        <button type="button" class="base-duty-tab" data-tab="history" onclick="changeBaseDutyTab('history')">Check History</button>
+        <button type="button" class="base-duty-tab" data-tab="manager" onclick="changeBaseDutyTab('manager')">Duty Manager</button>` : ""}
+    </div>
+    <section id="baseDutyCheckoffTab" class="base-duty-tab-panel">
+      <div id="baseDutyShiftEntry" class="base-duty-shift-entry">
+        <h2>Welcome</h2>
+        <div class="muted">${escapeHtml(currentUser.name || currentUser.username || "Crew member")}</div>
+        <p>Select your shift for today.</p>
+        <div id="baseDutyShiftPickerContainer">
+          <label for="baseDutyShiftSelect">Shift</label>
+          <select id="baseDutyShiftSelect">
+            <option value="" selected disabled>Choose a shift</option>
+            <option value="DAY">Day</option>
+            <option value="MINI">Mini</option>
+            <option value="NIGHT">Night</option>
+          </select>
         </div>
-      </form>` : ""}
-    <button id="saveBaseDutyCheckBtn" class="success-btn" onclick="saveBaseDutyCheck()">Save Today's Checkoff</button>
-    <button class="back-btn" onclick="showDashboard()">Back to Home</button>
+        <button type="button" onclick="beginBaseDutyCheck()">Continue</button>
+      </div>
+      <div id="baseDutyCheckForm" class="hidden">
+        <div class="base-duty-greeting">
+          <strong>Welcome, ${escapeHtml(currentUser.name || currentUser.username || "Crew member")}</strong>
+          <div id="baseDutyCurrentShift" class="muted"></div>
+        </div>
+        <h2>Today's Duties</h2>
+        <div id="baseDutyStatus" class="muted base-duty-status">Loading today's duties...</div>
+        <div id="baseDutyList" class="base-duty-list"></div>
+        <label for="baseDutyNotes">Notes</label>
+        <textarea id="baseDutyNotes" class="base-duty-notes" maxlength="2000"></textarea>
+        <button id="saveBaseDutyCheckBtn" class="success-btn" onclick="saveBaseDutyCheck()">Submit Daily Duties</button>
+        <button type="button" class="back-btn" onclick="chooseBaseDutyShift()">Change Shift</button>
+      </div>
+    </section>
+    ${admin ? `
+      <section id="baseDutyHistoryTab" class="base-duty-tab-panel hidden">
+        <div id="baseDutyHistoryContent"></div>
+      </section>
+      <section id="baseDutyManagerTab" class="base-duty-tab-panel hidden">
+        <div id="baseDutyManagerContent"></div>
+      </section>` : ""}
   `;
 
-  const selector = document.getElementById("baseDutyBaseSelect");
-  if (selector) selector.value = base === "98" ? "98" : "93";
+  const baseSelector = document.getElementById("baseDutyBaseSelect");
+  if (baseSelector) baseSelector.value = base === "98" ? "98" : "93";
+  updateBaseDutyShiftPicker();
+}
+
+function updateBaseDutyShiftPicker() {
+  const picker = document.getElementById("baseDutyShiftPickerContainer");
+  if (picker) picker.classList.toggle("hidden", getBaseDutyBase() !== "98");
+}
+
+function changeBaseDutyBase() {
+  const form = document.getElementById("baseDutyCheckForm");
+  const entry = document.getElementById("baseDutyShiftEntry");
+  if (form && entry) {
+    form.classList.add("hidden");
+    entry.classList.remove("hidden");
+  }
+  const shiftSelector = document.getElementById("baseDutyShiftSelect");
+  if (shiftSelector && getBaseDutyBase() === "98") shiftSelector.value = "";
+  updateBaseDutyShiftPicker();
+  if (document.getElementById("baseDutyManagerTab") && !document.getElementById("baseDutyManagerTab").classList.contains("hidden")) {
+    loadBaseDutyManager();
+  }
+  if (document.getElementById("baseDutyHistoryTab") && !document.getElementById("baseDutyHistoryTab").classList.contains("hidden")) {
+    loadBaseDutyHistory();
+  }
+}
+
+function beginBaseDutyCheck() {
+  const shift = getBaseDutyShift();
+  if (getBaseDutyBase() === "98" && !shift) {
+    showToast("Select your shift for today.", "error");
+    return;
+  }
+  const label = shift === "GENERAL" ? "General" : shift === "MINI" ? "Mini" : shift === "NIGHT" ? "Night" : "Day";
+  document.getElementById("baseDutyCurrentShift").textContent = `Shift: ${label}`;
+  document.getElementById("baseDutyShiftEntry").classList.add("hidden");
+  document.getElementById("baseDutyCheckForm").classList.remove("hidden");
   loadBaseDuties();
 }
 
-async function loadBaseDuties() {
-  const content = document.getElementById("baseDutiesContent");
-  if (!content) return;
+function chooseBaseDutyShift() {
+  document.getElementById("baseDutyCheckForm").classList.add("hidden");
+  document.getElementById("baseDutyShiftEntry").classList.remove("hidden");
+}
 
-  const base = getBaseDutyBase();
+function changeBaseDutyTab(tab) {
+  if (!isAdminUser() && tab !== "checkoff") return;
+  document.querySelectorAll(".base-duty-tab").forEach(button => {
+    button.classList.toggle("active", button.dataset.tab === tab);
+  });
+  document.getElementById("baseDutyCheckoffTab").classList.toggle("hidden", tab !== "checkoff");
+  const historyTab = document.getElementById("baseDutyHistoryTab");
+  const managerTab = document.getElementById("baseDutyManagerTab");
+  if (historyTab) historyTab.classList.toggle("hidden", tab !== "history");
+  if (managerTab) managerTab.classList.toggle("hidden", tab !== "manager");
+  if (tab === "history") loadBaseDutyHistory();
+  if (tab === "manager") loadBaseDutyManager();
+}
+
+async function loadBaseDuties() {
   const list = document.getElementById("baseDutyList");
   const status = document.getElementById("baseDutyStatus");
-  if (!base) {
-    status.textContent = "Your account does not have a valid base assigned.";
-    return;
-  }
+  if (!list || !status) return;
 
+  const base = getBaseDutyBase();
+  const shift = getBaseDutyShift();
   list.innerHTML = `<div class="muted">Loading...</div>`;
   try {
-    const response = await fetch(`${API_URL}/api/base-duties?base=${encodeURIComponent(base)}`);
+    const params = new URLSearchParams({
+      base,
+      shift,
+      username: currentUser.username || "",
+      checkedBy: currentUser.name || currentUser.username || ""
+    });
+    const response = await fetch(`${API_URL}/api/base-duties?${params}`);
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "Unable to load duties.");
 
     baseDutyItems = data.duties || [];
     const completed = new Set((data.completedDutyIds || []).map(String));
-    const admin = isAdminUser();
     list.innerHTML = baseDutyItems.length
-      ? baseDutyItems.map(duty => `
-          <div class="base-duty-row">
-            <label>
-              <input class="base-duty-checkbox" type="checkbox" data-duty-id="${escapeHtml(duty._id)}" ${completed.has(String(duty._id)) ? "checked" : ""}>
-              <span>${escapeHtml(duty.name)}</span>
-            </label>
-            ${admin ? `<button type="button" class="small-btn danger-btn" onclick="deleteBaseDuty('${escapeHtml(duty._id)}')" aria-label="Remove ${escapeHtml(duty.name)}">Remove</button>` : ""}
-          </div>`).join("")
-      : `<div class="muted">No duties have been added for this base yet.${admin ? " Add the station's daily duties below." : " Ask an admin to configure this list."}</div>`;
+      ? baseDutyItems.map(duty => {
+          const title = duty.title || duty.name || "Duty";
+          const required = duty.required !== false;
+          return `
+            <div class="base-duty-row">
+              <label>
+                <input class="base-duty-checkbox" type="checkbox" data-duty-id="${escapeHtml(duty._id)}" ${completed.has(String(duty._id)) ? "checked" : ""}>
+                <span class="base-duty-item-copy">
+                  <strong>${escapeHtml(title)}</strong>
+                  ${duty.description ? `<span class="muted">${escapeHtml(duty.description)}</span>` : ""}
+                  <span class="base-duty-meta">${escapeHtml(duty.category || "Misc")} · ${required ? "Required" : "Optional"}</span>
+                </span>
+              </label>
+              ${required ? `<span class="pill base-duty-required">Required</span>` : `<span class="pill">Optional</span>`}
+            </div>`;
+        }).join("")
+      : `<div class="muted">No duties are scheduled for this shift today. Ask an admin to check the Duty Manager.</div>`;
 
-    const savedTime = data.checkedAt
-      ? new Date(data.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    const submittedAt = data.checkedAt ? new Date(data.checkedAt) : null;
+    const savedTime = submittedAt
+      ? submittedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
       : "";
     status.textContent = data.checkedAt
-      ? `Base ${base} | ${data.date} | Last saved by ${data.checkedBy || "crew member"} at ${savedTime}`
-      : `Base ${base} | ${data.date} | Not saved today`;
+      ? `Submitted today by ${data.checkedBy || "you"} at ${savedTime}`
+      : `${data.weekday || "Today"} | Not submitted`;
+    const notes = document.getElementById("baseDutyNotes");
+    if (notes) notes.value = data.notes || "";
     const saveButton = document.getElementById("saveBaseDutyCheckBtn");
     if (saveButton) saveButton.disabled = baseDutyItems.length === 0;
   } catch (error) {
@@ -789,50 +895,21 @@ async function loadBaseDuties() {
   }
 }
 
-async function addBaseDuty(event) {
-  event.preventDefault();
-  const input = document.getElementById("newBaseDuty");
-  const name = input.value.trim();
-  if (!name) return;
-
-  try {
-    const response = await fetch(`${API_URL}/api/base-duties`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "add-duty", base: getBaseDutyBase(), name })
-    });
-    const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to add duty.");
-    input.value = "";
-    await loadBaseDuties();
-    showToast("Duty added.", "success");
-  } catch (error) {
-    showToast(escapeHtml(error.message), "error");
-  }
-}
-
-async function deleteBaseDuty(id) {
-  if (!confirm("Remove this duty from the active list?")) return;
-
-  try {
-    const params = new URLSearchParams({ base: getBaseDutyBase(), id });
-    const response = await fetch(`${API_URL}/api/base-duties?${params}`, { method: "DELETE" });
-    const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to remove duty.");
-    await loadBaseDuties();
-    showToast("Duty removed.", "success");
-  } catch (error) {
-    showToast(escapeHtml(error.message), "error");
-  }
-}
-
 async function saveBaseDutyCheck() {
   const button = document.getElementById("saveBaseDutyCheckBtn");
   const completedDutyIds = Array.from(document.querySelectorAll(".base-duty-checkbox:checked"))
     .map(input => input.dataset.dutyId);
-  button.disabled = true;
-  button.textContent = "Saving...";
+  const completed = new Set(completedDutyIds);
+  const missingRequired = baseDutyItems
+    .filter(duty => duty.required !== false && !completed.has(String(duty._id)))
+    .map(duty => duty.title || duty.name || "Duty");
+  if (missingRequired.length) {
+    showToast(`Complete required duties: ${missingRequired.join(", ")}`, "error");
+    return;
+  }
 
+  button.disabled = true;
+  button.textContent = "Submitting...";
   try {
     const response = await fetch(`${API_URL}/api/base-duties`, {
       method: "POST",
@@ -840,20 +917,316 @@ async function saveBaseDutyCheck() {
       body: JSON.stringify({
         action: "save-check",
         base: getBaseDutyBase(),
+        shift: getBaseDutyShift(),
+        username: currentUser.username || "",
+        checkedBy: currentUser.name || currentUser.username || "",
         completedDutyIds,
-        checkedBy: currentUser.name || currentUser.username || ""
+        notes: document.getElementById("baseDutyNotes").value
       })
     });
     const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to save today's checkoff.");
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to submit daily duties.");
     await loadBaseDuties();
-    showToast("Today's base duties saved.", "success");
+    showToast("Daily duties submitted.", "success");
   } catch (error) {
     showToast(escapeHtml(error.message), "error");
   } finally {
     button.disabled = false;
-    button.textContent = "Save Today's Checkoff";
+    button.textContent = "Submit Daily Duties";
   }
+}
+
+async function loadBaseDutyManager() {
+  const content = document.getElementById("baseDutyManagerContent");
+  if (!content) return;
+  content.innerHTML = `<div class="muted">Loading duty manager...</div>`;
+
+  try {
+    const params = new URLSearchParams({ view: "manager", base: getBaseDutyBase() });
+    const response = await fetch(`${API_URL}/api/base-duties?${params}`);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to load duty manager.");
+    baseDutyManagerItems = data.duties || [];
+    renderBaseDutyManager();
+  } catch (error) {
+    content.innerHTML = `<div class="message-item message-urgent">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderBaseDutyManager() {
+  const content = document.getElementById("baseDutyManagerContent");
+  if (!content) return;
+  const priorDay = document.getElementById("baseDutyManagerDay")?.value || "ALL";
+  const priorShift = document.getElementById("baseDutyManagerShift")?.value || "ALL";
+  const priorCategory = document.getElementById("baseDutyManagerCategory")?.value || "ALL";
+  const days = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+  const categories = [...new Set(baseDutyManagerItems.map(duty => String(duty.category || "Misc").trim()).filter(Boolean))].sort();
+
+  content.innerHTML = `
+    <div class="base-duty-manager-heading">
+      <h2>Duty Manager</h2>
+      <button type="button" class="small-btn" onclick="openBaseDutyEditor()">Add Duty</button>
+    </div>
+    <div class="base-duty-filters">
+      <select id="baseDutyManagerDay" aria-label="Filter by day" onchange="renderBaseDutyManagerRows()">
+        <option value="ALL">All Days</option>
+        ${days.map(day => `<option value="${day}">${day[0]}${day.slice(1).toLowerCase()}</option>`).join("")}
+      </select>
+      <select id="baseDutyManagerShift" aria-label="Filter by shift" onchange="renderBaseDutyManagerRows()">
+        <option value="ALL">All Shifts</option>
+        <option value="DAY">Day</option>
+        <option value="MINI">Mini</option>
+        <option value="NIGHT">Night</option>
+        <option value="GENERAL">General</option>
+      </select>
+      <select id="baseDutyManagerCategory" aria-label="Filter by category" onchange="renderBaseDutyManagerRows()">
+        <option value="ALL">All Categories</option>
+        ${categories.map(category => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}
+      </select>
+    </div>
+    <div id="baseDutyManagerTable" class="base-duty-table-wrap"></div>
+    <form id="baseDutyEditor" class="base-duty-editor hidden" onsubmit="saveBaseDutyEditor(event)">
+      <h3 id="baseDutyEditorHeading">Add Duty</h3>
+      <label for="baseDutyEditorTitle">Title</label>
+      <input id="baseDutyEditorTitle" maxlength="200" required>
+      <label for="baseDutyEditorDescription">Description</label>
+      <textarea id="baseDutyEditorDescription" maxlength="2000"></textarea>
+      <label for="baseDutyEditorCategory">Category</label>
+      <input id="baseDutyEditorCategory" maxlength="80" value="Misc">
+      <label for="baseDutyEditorShift">Shift</label>
+      <select id="baseDutyEditorShift">
+        <option value="DAY">Day</option>
+        <option value="MINI">Mini</option>
+        <option value="NIGHT">Night</option>
+        <option value="GENERAL">General</option>
+      </select>
+      <fieldset class="base-duty-days-fieldset">
+        <legend>Days of Week</legend>
+        <div class="base-duty-days-grid">
+          ${days.map(day => `
+            <label class="base-duty-day-option">
+              <input type="checkbox" value="${day}" class="baseDutyEditorDay">
+              <span>${day[0]}${day.slice(1).toLowerCase()}</span>
+            </label>`).join("")}
+        </div>
+        <div class="muted">Leave all days unchecked to schedule this duty every day.</div>
+      </fieldset>
+      <label for="baseDutyEditorOrder">Sort Order</label>
+      <input id="baseDutyEditorOrder" type="number" min="1" step="1" value="1" required>
+      <div class="base-duty-editor-toggles">
+        <label><input id="baseDutyEditorRequired" type="checkbox" checked> Required</label>
+        <label><input id="baseDutyEditorActive" type="checkbox" checked> Active</label>
+      </div>
+      <div class="base-duty-editor-actions">
+        <button type="submit">Save Duty</button>
+        <button type="button" class="back-btn" onclick="closeBaseDutyEditor()">Cancel</button>
+      </div>
+    </form>
+  `;
+
+  const daySelect = document.getElementById("baseDutyManagerDay");
+  const shiftSelect = document.getElementById("baseDutyManagerShift");
+  const categorySelect = document.getElementById("baseDutyManagerCategory");
+  if (days.includes(priorDay)) daySelect.value = priorDay;
+  if (["ALL", "DAY", "MINI", "NIGHT", "GENERAL"].includes(priorShift)) shiftSelect.value = priorShift;
+  if (categories.includes(priorCategory)) categorySelect.value = priorCategory;
+  renderBaseDutyManagerRows();
+}
+
+function renderBaseDutyManagerRows() {
+  const table = document.getElementById("baseDutyManagerTable");
+  if (!table) return;
+  const dayFilter = document.getElementById("baseDutyManagerDay").value;
+  const shiftFilter = document.getElementById("baseDutyManagerShift").value;
+  const categoryFilter = document.getElementById("baseDutyManagerCategory").value;
+  const filtered = baseDutyManagerItems.filter(duty => {
+    const dutyDays = Array.isArray(duty.days) ? duty.days : [];
+    const dutyShift = String(duty.shift || (getBaseDutyBase() === "98" ? "ALL" : "GENERAL")).toUpperCase();
+    const dutyCategory = String(duty.category || "Misc");
+    return (dayFilter === "ALL" || dutyDays.length === 0 || dutyDays.includes(dayFilter)) &&
+      (shiftFilter === "ALL" || dutyShift === shiftFilter || dutyShift === "ALL") &&
+      (categoryFilter === "ALL" || dutyCategory === categoryFilter);
+  });
+
+  if (!filtered.length) {
+    table.innerHTML = `<div class="muted">No duties match these filters.</div>`;
+    return;
+  }
+
+  const dayName = duty => Array.isArray(duty.days) && duty.days.length
+    ? duty.days.map(day => `${day[0]}${day.slice(1).toLowerCase()}`).join(", ")
+    : "All days";
+  const shiftName = duty => {
+    const shift = String(duty.shift || (getBaseDutyBase() === "98" ? "ALL" : "GENERAL")).toUpperCase();
+    return shift === "ALL" ? "All shifts" : shift === "GENERAL" ? "General" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+  };
+
+  table.innerHTML = `
+    <table class="base-duty-table">
+      <thead><tr><th>ID</th><th>Title</th><th>Day</th><th>Shift</th><th>Category</th><th>Order</th><th>Required</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${filtered.map((duty, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td><strong>${escapeHtml(duty.title || duty.name || "Duty")}</strong>${duty.description ? `<div class="muted">${escapeHtml(duty.description)}</div>` : ""}</td>
+          <td>${escapeHtml(dayName(duty))}</td>
+          <td>${escapeHtml(shiftName(duty))}</td>
+          <td>${escapeHtml(duty.category || "Misc")}</td>
+          <td>${escapeHtml(duty.order || 1)}</td>
+          <td>${duty.required === false ? "Optional" : "Required"}</td>
+          <td>${duty.active === false ? "Inactive" : "Active"}</td>
+          <td class="base-duty-actions">
+            <button type="button" class="small-btn" onclick="openBaseDutyEditor('${escapeHtml(duty._id)}')">Edit</button>
+            <button type="button" class="small-btn danger-btn" onclick="deleteBaseDuty('${escapeHtml(duty._id)}')">Delete</button>
+          </td>
+        </tr>`).join("")}</tbody>
+    </table>`;
+}
+
+function openBaseDutyEditor(id = "") {
+  const duty = baseDutyManagerItems.find(item => String(item._id) === String(id));
+  baseDutyEditingId = duty ? String(duty._id) : "";
+  document.getElementById("baseDutyEditorHeading").textContent = duty ? "Edit Duty" : "Add Duty";
+  document.getElementById("baseDutyEditorTitle").value = duty ? duty.title || duty.name || "" : "";
+  document.getElementById("baseDutyEditorDescription").value = duty ? duty.description || "" : "";
+  document.getElementById("baseDutyEditorCategory").value = duty ? duty.category || "Misc" : "Misc";
+  const editorShift = document.getElementById("baseDutyEditorShift");
+  editorShift.value = duty
+    ? duty.shift || (getBaseDutyBase() === "98" ? "DAY" : "GENERAL")
+    : (getBaseDutyBase() === "98" ? "DAY" : "GENERAL");
+  document.getElementById("baseDutyEditorOrder").value = duty
+    ? duty.order || 1
+    : Math.max(0, ...baseDutyManagerItems.map(item => Number(item.order) || 0)) + 1;
+  document.getElementById("baseDutyEditorRequired").checked = duty ? duty.required !== false : true;
+  document.getElementById("baseDutyEditorActive").checked = duty ? duty.active !== false : true;
+  const selectedDays = new Set(duty && Array.isArray(duty.days) ? duty.days : []);
+  document.querySelectorAll(".baseDutyEditorDay").forEach(input => {
+    input.checked = selectedDays.has(input.value);
+  });
+  document.getElementById("baseDutyEditor").classList.remove("hidden");
+  document.getElementById("baseDutyEditorTitle").focus();
+}
+
+function closeBaseDutyEditor() {
+  baseDutyEditingId = "";
+  const form = document.getElementById("baseDutyEditor");
+  if (form) form.classList.add("hidden");
+}
+
+async function saveBaseDutyEditor(event) {
+  event.preventDefault();
+  const payload = {
+    action: baseDutyEditingId ? "update-duty" : "add-duty",
+    id: baseDutyEditingId,
+    base: getBaseDutyBase(),
+    title: document.getElementById("baseDutyEditorTitle").value.trim(),
+    description: document.getElementById("baseDutyEditorDescription").value.trim(),
+    category: document.getElementById("baseDutyEditorCategory").value.trim() || "Misc",
+    shift: document.getElementById("baseDutyEditorShift").value,
+    days: Array.from(document.querySelectorAll(".baseDutyEditorDay:checked")).map(input => input.value),
+    order: Number(document.getElementById("baseDutyEditorOrder").value),
+    required: document.getElementById("baseDutyEditorRequired").checked,
+    active: document.getElementById("baseDutyEditorActive").checked
+  };
+
+  try {
+    const response = await fetch(`${API_URL}/api/base-duties`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to save duty.");
+    closeBaseDutyEditor();
+    await loadBaseDutyManager();
+    showToast("Duty saved.", "success");
+  } catch (error) {
+    showToast(escapeHtml(error.message), "error");
+  }
+}
+
+async function deleteBaseDuty(id) {
+  if (!confirm("Delete this duty?")) return;
+  try {
+    const params = new URLSearchParams({ base: getBaseDutyBase(), view: "manager", id });
+    const response = await fetch(`${API_URL}/api/base-duties?${params}`, { method: "DELETE" });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to delete duty.");
+    await loadBaseDutyManager();
+    showToast("Duty deleted.", "success");
+  } catch (error) {
+    showToast(escapeHtml(error.message), "error");
+  }
+}
+
+async function loadBaseDutyHistory() {
+  const content = document.getElementById("baseDutyHistoryContent");
+  if (!content) return;
+  content.innerHTML = `<div class="muted">Loading check history...</div>`;
+
+  try {
+    const params = new URLSearchParams({ view: "history", base: getBaseDutyBase(), shift: "ALL" });
+    const response = await fetch(`${API_URL}/api/base-duties?${params}`);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to load check history.");
+    baseDutyHistoryItems = data.history || [];
+    renderBaseDutyHistory();
+  } catch (error) {
+    content.innerHTML = `<div class="message-item message-urgent">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderBaseDutyHistory() {
+  const content = document.getElementById("baseDutyHistoryContent");
+  if (!content) return;
+  const search = document.getElementById("baseDutyHistorySearch")?.value || "";
+  const filtered = baseDutyHistoryItems.filter(check =>
+    String(check.checkedBy || check.username || "").toLowerCase().includes(search.toLowerCase())
+  );
+  if (!baseDutyHistoryItems.length) {
+    content.innerHTML = `<h2>Check History</h2><label for="baseDutyHistorySearch">Search by user</label><input id="baseDutyHistorySearch" placeholder="Search by user..." oninput="renderBaseDutyHistory()"><div class="muted">No daily duty submissions found.</div>`;
+    return;
+  }
+
+  content.innerHTML = `
+    <h2>Check History</h2>
+    <label for="baseDutyHistorySearch">Search by user</label>
+    <input id="baseDutyHistorySearch" placeholder="Search by user..." value="${escapeHtml(search)}" oninput="renderBaseDutyHistory()">
+    <div class="base-duty-table-wrap">
+      <table class="base-duty-table base-duty-history-table">
+        <thead><tr><th>Date</th><th>User</th><th>Shift</th><th>Time</th><th>Completed</th><th>Details</th></tr></thead>
+        <tbody>${filtered.map(check => {
+          const date = String(check.checkDate || "");
+          const dateLabel = /^\d{4}-\d{2}-\d{2}$/.test(date)
+            ? `${date.slice(5, 7)}/${date.slice(8, 10)}/${date.slice(0, 4)}`
+            : date;
+          const submittedAt = check.submittedAt || check.checkedAt;
+          const time = submittedAt
+            ? new Date(submittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+            : "";
+          const shift = String(check.shift || "GENERAL");
+          const shiftLabel = shift === "GENERAL" ? "General" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+          const completedNames = check.completedDutyNames || [];
+          return `
+            <tr>
+              <td>${escapeHtml(dateLabel)}</td>
+              <td>${escapeHtml(check.checkedBy || check.username || "")}</td>
+              <td>${escapeHtml(shiftLabel)}</td>
+              <td>${escapeHtml(time)}</td>
+              <td>${completedNames.length}</td>
+              <td><details><summary>View</summary>
+                <div class="base-duty-history-detail">
+                  <strong>Completed duties</strong>
+                  ${completedNames.length
+                    ? `<ul>${completedNames.map(name => `<li>${escapeHtml(name)}</li>`).join("")}</ul>`
+                    : `<div class="muted">No completed duties recorded.</div>`}
+                  <strong>Notes</strong>
+                  <div>${escapeHtml(check.notes || "No notes.")}</div>
+                </div>
+              </details></td>
+            </tr>`;
+        }).join("") || `<tr><td colspan="6">No matching submissions.</td></tr>`}</tbody>
+      </table>
+    </div>`;
 }
 
 function renderAdminViewSwitch() {

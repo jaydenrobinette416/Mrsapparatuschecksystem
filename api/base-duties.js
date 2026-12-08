@@ -37,6 +37,48 @@ function cleanBase(value) {
   return ["93", "98"].includes(base) ? base : "";
 }
 
+function cleanShift(value, base, allowAll = false) {
+  if (base !== "98") return "GENERAL";
+  const shift = String(value || "").trim().toUpperCase();
+  if (allowAll && (!shift || shift === "ALL")) return "ALL";
+  return ["DAY", "MINI", "NIGHT"].includes(shift) ? shift : "";
+}
+
+function getEasternWeekday() {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "long"
+  }).format(new Date()).toUpperCase();
+}
+
+function normalizeDays(value) {
+  const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(day => String(day).trim().toUpperCase()).filter(day => weekdays.includes(day)))];
+}
+
+function buildDutyFilter(base, shift, day) {
+  const filter = {
+    base,
+    active: { $ne: false },
+    $and: [
+      { $or: [{ shift }, { shift: { $exists: false } }] }
+    ]
+  };
+
+  if (day) {
+    filter.$and.push({
+      $or: [
+        { days: { $exists: false } },
+        { days: { $size: 0 } },
+        { days: day }
+      ]
+    });
+  }
+
+  return filter;
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
@@ -54,24 +96,60 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "A valid base is required" });
     }
 
+    const view = req.method === "GET" || req.method === "DELETE"
+      ? String(req.query.view || "")
+      : "";
+    const rawShift = req.method === "GET" || req.method === "DELETE"
+      ? req.query.shift
+      : req.body && req.body.shift;
+    const shift = cleanShift(rawShift, base, view === "manager" || view === "history");
+    if (!shift && view !== "manager" && view !== "history") {
+      return res.status(400).json({ ok: false, error: "A valid shift is required for Base 98" });
+    }
+
     const date = getEasternDate();
+    const weekday = getEasternWeekday();
     const duties = db.collection("baseDutyItems");
     const checks = db.collection("baseDutyChecks");
 
     if (req.method === "GET") {
+      if (view === "manager") {
+        const items = await duties.find({ base }).sort({ shift: 1, order: 1, createdAt: 1 }).toArray();
+        return res.status(200).json({ ok: true, base, duties: items });
+      }
+
+      if (view === "history") {
+        const historyFilter = { base };
+        if (shift && shift !== "ALL") {
+          historyFilter.$or = [{ shift }, { shift: { $exists: false } }];
+        }
+        const history = await checks.find(historyFilter)
+          .sort({ checkDate: -1, submittedAt: -1, checkedAt: -1 })
+          .limit(100)
+          .toArray();
+        return res.status(200).json({ ok: true, base, history });
+      }
+
+      const dutyFilter = buildDutyFilter(base, shift, weekday);
+      const username = String(req.query.username || "").trim().toLowerCase();
+      const checkedBy = String(req.query.checkedBy || "").trim();
       const [items, check] = await Promise.all([
-        duties.find({ base, active: { $ne: false } }).sort({ order: 1, createdAt: 1 }).toArray(),
-        checks.findOne({ base, checkDate: date })
+        duties.find(dutyFilter).sort({ order: 1, createdAt: 1 }).toArray(),
+        checks.findOne({ base, checkDate: date, shift, username })
+          .then(existing => existing || checks.findOne({ base, checkDate: date, shift, checkedBy }))
       ]);
 
       return res.status(200).json({
         ok: true,
         base,
+        shift,
         date,
+        weekday,
         duties: items,
         completedDutyIds: check ? check.completedDutyIds || [] : [],
         checkedBy: check ? check.checkedBy || "" : "",
-        checkedAt: check ? check.checkedAt || null : null
+        checkedAt: check ? check.submittedAt || check.checkedAt || null : null,
+        notes: check ? check.notes || "" : ""
       });
     }
 
@@ -79,38 +157,99 @@ module.exports = async function handler(req, res) {
       const body = req.body || {};
 
       if (body.action === "add-duty") {
-        const name = String(body.name || "").trim();
-        if (!name || name.length > 200) {
-          return res.status(400).json({ ok: false, error: "Duty name must be 1 to 200 characters" });
+        const title = String(body.title || body.name || "").trim();
+        if (!title || title.length > 200) {
+          return res.status(400).json({ ok: false, error: "Duty title must be 1 to 200 characters" });
         }
 
-        const order = await duties.countDocuments({ base, active: { $ne: false } });
+        const order = Number.isFinite(Number(body.order)) && Number(body.order) > 0
+          ? Number(body.order)
+          : await duties.countDocuments({ base, shift });
+        const now = new Date();
         const result = await duties.insertOne({
           base,
-          name,
+          shift,
+          title,
+          name: title,
+          description: String(body.description || "").trim().slice(0, 2000),
+          category: String(body.category || "Misc").trim().slice(0, 80),
+          days: normalizeDays(body.days),
           order,
-          active: true,
-          createdAt: new Date()
+          required: body.required !== false,
+          active: body.active !== false,
+          createdAt: now,
+          updatedAt: now
         });
         return res.status(201).json({ ok: true, id: result.insertedId });
       }
 
+      if (body.action === "update-duty") {
+        const id = String(body.id || "").trim();
+        const title = String(body.title || body.name || "").trim();
+        if (!ObjectId.isValid(id) || !title || title.length > 200) {
+          return res.status(400).json({ ok: false, error: "A valid duty id and title are required" });
+        }
+
+        const update = {
+          title,
+          name: title,
+          description: String(body.description || "").trim().slice(0, 2000),
+          category: String(body.category || "Misc").trim().slice(0, 80),
+          shift,
+          days: normalizeDays(body.days),
+          required: body.required !== false,
+          active: body.active !== false,
+          updatedAt: new Date()
+        };
+        if (Number.isFinite(Number(body.order)) && Number(body.order) > 0) {
+          update.order = Number(body.order);
+        }
+        await duties.updateOne({ _id: new ObjectId(id), base }, { $set: update });
+        return res.status(200).json({ ok: true });
+      }
+
       if (body.action === "save-check") {
-        const items = await duties.find({ base, active: { $ne: false } }, { projection: { _id: 1 } }).toArray();
+        const dutyFilter = buildDutyFilter(base, shift, weekday);
+        const items = await duties.find(dutyFilter).toArray();
         const validIds = new Set(items.map(item => String(item._id)));
         const completedDutyIds = Array.isArray(body.completedDutyIds)
           ? [...new Set(body.completedDutyIds.map(String).filter(id => validIds.has(id)))]
           : [];
+        const completedSet = new Set(completedDutyIds);
+        const missingRequired = items
+          .filter(item => item.required !== false && !completedSet.has(String(item._id)))
+          .map(item => item.title || item.name || "Duty");
+        if (missingRequired.length) {
+          return res.status(400).json({
+            ok: false,
+            error: "Complete all required duties before submitting.",
+            missingRequired
+          });
+        }
+
+        const checkedBy = String(body.checkedBy || "").trim().slice(0, 120);
+        const username = String(body.username || checkedBy).trim().toLowerCase().slice(0, 120);
+        if (!checkedBy || !username) {
+          return res.status(400).json({ ok: false, error: "User information is required" });
+        }
+        const notes = String(body.notes || "").trim().slice(0, 2000);
         const now = new Date();
 
         await checks.updateOne(
-          { base, checkDate: date },
+          { base, checkDate: date, shift, username },
           {
             $set: {
               base,
               checkDate: date,
+              shift,
+              username,
+              notes,
               completedDutyIds,
-              checkedBy: String(body.checkedBy || "").trim().slice(0, 120),
+              completedDutyNames: items
+                .filter(item => completedSet.has(String(item._id)))
+                .map(item => item.title || item.name || "Duty"),
+              checkedBy,
+              submittedAt: now,
               checkedAt: now,
               updatedAt: now
             },
@@ -118,7 +257,7 @@ module.exports = async function handler(req, res) {
           },
           { upsert: true }
         );
-        return res.status(200).json({ ok: true, date, checkedAt: now });
+        return res.status(200).json({ ok: true, date, shift, submittedAt: now });
       }
 
       return res.status(400).json({ ok: false, error: "Unknown action" });
@@ -130,8 +269,12 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ ok: false, error: "A valid duty id is required" });
       }
 
+      const deleteFilter = { _id: new ObjectId(id), base };
+      if (view !== "manager") {
+        deleteFilter.$or = [{ shift }, { shift: { $exists: false } }];
+      }
       await duties.updateOne(
-        { _id: new ObjectId(id), base },
+        deleteFilter,
         { $set: { active: false, updatedAt: new Date() } }
       );
       return res.status(200).json({ ok: true });
