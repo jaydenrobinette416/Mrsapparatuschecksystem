@@ -4,6 +4,7 @@ let checklistBuilderItemsCache = [];
 let signaturePadHasInk = false;
 let currentCheckBase = "";
 let currentCheckUnit = "";
+let checkDraftSaveTasks = new Map();
 let baseDutyItems = [];
 let baseDutyManagerItems = [];
 let baseDutyHistoryItems = [];
@@ -2086,7 +2087,7 @@ function enableCheckDraftAutoSave(unit) {
   });
 }
 
-function clearCheckDraft(unit) {
+function clearLocalCheckDraft(unit) {
   try {
     localStorage.removeItem(getCheckDraftKey(unit));
     localStorage.removeItem(getCheckSectionKey(unit));
@@ -2095,9 +2096,10 @@ function clearCheckDraft(unit) {
   }
 }
 
-function clearSavedProgress(unit) {
+async function clearSavedProgress(unit) {
   if (!confirm("Clear saved progress for this checkoff?")) return;
-  clearCheckDraft(unit);
+  clearLocalCheckDraft(unit);
+  await clearCheckDraft(unit);
   showToast("Saved progress cleared.", "success");
 }
 /* ===== END CHECKOFF DRAFT AUTO-SAVE ===== */
@@ -3746,10 +3748,9 @@ function submitCheckOriginal(unit) {
     }),
   })
     .then((res) => res.json())
-    .then((result) => {
-      hideSavingOverlay();
-
+    .then(async (result) => {
       if (!result.ok) {
+        hideSavingOverlay();
         if (submitButton) {
           submitButton.disabled = false;
           submitButton.innerHTML = "Save Check";
@@ -3761,8 +3762,15 @@ function submitCheckOriginal(unit) {
         return;
       }
 
-      clearCheckDraft(unit);
-      showToast("Check submitted successfully.", "success");
+      await clearCheckDraft(unit);
+      hideSavingOverlay();
+      if (result.mileageSyncError) {
+        showToast(`Check submitted. ${escapeHtml(result.mileageSyncError)}`, "error");
+      } else if (result.mileageUpdated) {
+        showToast("Check submitted. Unit and service mileage updated.", "success");
+      } else {
+        showToast("Check submitted successfully.", "success");
+      }
       showDashboard();
     })
     .catch((error) => {
@@ -7223,7 +7231,9 @@ async function saveCheckDraft(unit) {
     const cards = document.querySelectorAll("#checkForm .check-item");
     if (!cards || cards.length === 0 || !currentUser) return;
 
-    await fetch(API_URL + "/api/check-submissions?draft=true", {
+    const key = `${String(currentUser.username || "").trim().toLowerCase()}::${String(unit || "").trim()}`;
+    const previousTask = checkDraftSaveTasks.get(key) || Promise.resolve();
+    const saveTask = previousTask.catch(() => {}).then(() => fetch(API_URL + "/api/check-submissions?draft=true", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -7237,7 +7247,13 @@ async function saveCheckDraft(unit) {
         medicalBagTag: document.getElementById("medicalBagTag")?.value || "",
         data: getCheckDraftData(),
       }),
-    });
+    }));
+    checkDraftSaveTasks.set(key, saveTask);
+    try {
+      await saveTask;
+    } finally {
+      if (checkDraftSaveTasks.get(key) === saveTask) checkDraftSaveTasks.delete(key);
+    }
   } catch (e) {
     console.error(e);
   }
@@ -7299,6 +7315,10 @@ async function restoreCheckDraft(unit) {
 
 async function clearCheckDraft(unit) {
   try {
+    const key = `${String(currentUser && currentUser.username || "").trim().toLowerCase()}::${String(unit || "").trim()}`;
+    const pendingTask = checkDraftSaveTasks.get(key);
+    if (pendingTask) await pendingTask.catch(() => {});
+    clearLocalCheckDraft(unit);
     if (!currentUser) return;
     await fetch(
       API_URL +

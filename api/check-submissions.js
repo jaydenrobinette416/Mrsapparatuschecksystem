@@ -60,6 +60,21 @@ function getEasternTimeString() {
   });
 }
 
+function getSubmittedEndingMileage(responses) {
+  const rows = Array.isArray(responses) ? responses : [];
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const response = rows[index] || {};
+    if (!/\bEND[_\s-]*MILEAGE\b/i.test(String(response.type || ""))) continue;
+
+    const match = String(response.value || "").match(/Ending Mileage\s*:\s*([\d,]+(?:\.\d+)?)/i);
+    if (!match) continue;
+
+    const mileage = match[1].replace(/,/g, "");
+    if (Number.isFinite(Number(mileage))) return mileage;
+  }
+  return "";
+}
+
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -198,6 +213,43 @@ module.exports = async function handler(req, res) {
         .collection("checkSubmissions")
         .insertOne(submission);
 
+      const endingMileage = getSubmittedEndingMileage(submission.responses);
+      let mileageSyncError = "";
+      if (endingMileage) {
+        try {
+          const unitInfo = db.collection("unitInfo");
+          const mileageUpdate = {
+            mileage: endingMileage,
+            updatedAt: now
+          };
+          const updatedUnitInfo = await unitInfo.updateMany(
+            { unit: submission.unit },
+            { $set: mileageUpdate }
+          );
+
+          if (!updatedUnitInfo.matchedCount) {
+            await unitInfo.insertOne({
+              unit: submission.unit,
+              ...mileageUpdate,
+              createdAt: now
+            });
+          }
+
+          await db.collection("serviceSchedule").updateMany(
+            { unit: submission.unit, type: /^MILES$/i },
+            {
+              $set: {
+                currentValue: endingMileage,
+                updatedAt: now
+              }
+            }
+          );
+        } catch (error) {
+          console.error("Mileage sync failed after apparatus check submission:", error);
+          mileageSyncError = "Unit mileage could not be synced automatically.";
+        }
+      }
+
       if (submission.medicalBagTag) {
         await db.collection("apparatus").updateOne(
           { unit: submission.unit },
@@ -239,7 +291,9 @@ module.exports = async function handler(req, res) {
         ok: true,
         id: result.insertedId,
         checkDate: submission.checkDate,
-        checkTime: submission.checkTime
+        checkTime: submission.checkTime,
+        mileageUpdated: Boolean(endingMileage) && !mileageSyncError,
+        mileageSyncError
       });
     }
 
