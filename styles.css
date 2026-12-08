@@ -884,6 +884,31 @@ textarea {
   background: #2563eb;
 }
 
+.admin-user-base-assignment {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  width: min(100%, 440px);
+}
+
+.admin-user-base-assignment label {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.admin-user-base-assignment select,
+.admin-user-base-assignment button {
+  width: auto;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .admin-user-base-assignment {
+    grid-template-columns: 1fr;
+  }
+}
+
 .toast {
   position: fixed;
   top: 80px;

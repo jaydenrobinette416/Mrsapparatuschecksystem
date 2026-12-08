@@ -48,7 +48,7 @@ module.exports = async function handler(req, res) {
           name: String(body.name || "").trim(),
           username: String(body.username || "").trim(),
           password: String(body.password || "").trim(),
-          base: String(body.base || "").trim(),
+          base: String(body.base || "").trim().toUpperCase(),
           role: "USER",
           approved: true,
           active: true,
@@ -61,6 +61,14 @@ module.exports = async function handler(req, res) {
             ok: false,
             success: false,
             message: "Fill out all fields."
+          });
+        }
+
+        if (!["93", "98", "BOTH"].includes(doc.base)) {
+          return res.status(400).json({
+            ok: false,
+            success: false,
+            message: "Choose Base 93, Base 98, or Both Bases."
           });
         }
 
@@ -217,11 +225,22 @@ module.exports = async function handler(req, res) {
           updatedAt: new Date()
         };
 
-        ["name", "username", "base", "role"].forEach(field => {
+        ["name", "username", "role"].forEach(field => {
           if (body[field] !== undefined) {
             update[field] = String(body[field] || "").trim();
           }
         });
+
+        if (body.base !== undefined) {
+          const base = String(body.base || "").trim().toUpperCase();
+          if (!["93", "98", "BOTH"].includes(base)) {
+            return res.status(400).json({
+              ok: false,
+              message: "Choose Base 93, Base 98, or Both Bases."
+            });
+          }
+          update.base = base;
+        }
 
         if (body.approved !== undefined) update.approved = !!body.approved;
         if (body.active !== undefined) update.active = !!body.active;

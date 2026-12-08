@@ -644,8 +644,10 @@ function showDashboard(addToHistory = true) {
 
   const welcomeText = document.getElementById("welcomeText");
   if (welcomeText) {
+    const assignedBase = normalizeBaseText(currentUser.base);
+    const baseLabel = assignedBase === "BOTH" ? "Both Bases" : `Base ${currentUser.base}`;
     welcomeText.textContent =
-      "Welcome, " + currentUser.name + " | Base " + currentUser.base;
+      "Welcome, " + currentUser.name + " | " + baseLabel;
   }
 
   document.getElementById("headerAdmin").innerHTML = "";
@@ -706,7 +708,7 @@ function getBaseDutyBase() {
   const selector = inAdminPanel
     ? document.getElementById("baseDutyAdminBaseSelect")
     : document.getElementById("baseDutyBaseSelect");
-  return normalizeBaseText((selector && selector.value) || currentUser.base);
+  return normalizeBaseText(selector ? selector.value : currentUser.base);
 }
 
 function getBaseDutyShift() {
@@ -729,7 +731,6 @@ function getBaseDutyShiftChoices(base = getBaseDutyBase()) {
 
 function renderBaseDutiesPage() {
   const content = document.getElementById("baseDutiesContent");
-  const admin = isAdminUser();
   const base = normalizeBaseText(currentUser.base);
 
   content.innerHTML = `
@@ -737,8 +738,9 @@ function renderBaseDutiesPage() {
     <div class="base-duty-toolbar">
       <div class="base-duty-base-control">
         <label for="baseDutyBaseSelect">Base</label>
-        ${admin && base === "BOTH"
+          ${base === "BOTH"
           ? `<select id="baseDutyBaseSelect" onchange="changeBaseDutyBase()">
+            <option value="" selected disabled>Choose Base</option>
               <option value="93">Base 93</option>
               <option value="98">Base 98</option>
             </select>`
@@ -778,7 +780,7 @@ function renderBaseDutiesPage() {
   `;
 
   const baseSelector = document.getElementById("baseDutyBaseSelect");
-  if (baseSelector) baseSelector.value = base === "98" ? "98" : "93";
+  if (baseSelector) baseSelector.value = ["93", "98"].includes(base) ? base : "";
   updateBaseDutyShiftPicker();
 }
 
@@ -786,6 +788,12 @@ function updateBaseDutyShiftPicker() {
   const picker = document.getElementById("baseDutyShiftPickerContainer");
   const selector = document.getElementById("baseDutyShiftSelect");
   if (!picker || !selector) return;
+  const base = getBaseDutyBase();
+  if (!["93", "98"].includes(base)) {
+    selector.innerHTML = `<option value="" selected disabled>Choose a Base first</option>`;
+    picker.classList.add("hidden");
+    return;
+  }
   const currentShift = selector.value;
   selector.innerHTML = `
     <option value="" selected disabled>Choose a shift</option>
@@ -810,6 +818,10 @@ function changeBaseDutyBase() {
 }
 
 function beginBaseDutyCheck() {
+  if (!["93", "98"].includes(getBaseDutyBase())) {
+    showToast("Choose the Base you are working today.", "error");
+    return;
+  }
   const shift = getBaseDutyShift();
   if (!shift) {
     showToast("Select your shift for today.", "error");
@@ -3910,6 +3922,10 @@ function loadAllUsers() {
       users.forEach((u) => {
         const userId = String(u._id || "");
         const username = String(u.username || "");
+        const normalizedBase = normalizeBaseText(u.base);
+        const assignedBase = ["93", "98", "BOTH"].includes(normalizedBase)
+          ? normalizedBase
+          : "93";
         const isSelf =
           currentUser &&
           String(currentUser.username || "")
@@ -3927,6 +3943,15 @@ function loadAllUsers() {
                 <span class="pill">Approved: ${u.approved ? "YES" : "NO"}</span>
                 <span class="pill">Active: ${u.active !== false ? "YES" : "NO"}</span>
               </div>
+              <div class="admin-user-base-assignment">
+                <label for="userBase_${escapeHtml(userId)}">Base Assignment</label>
+                <select id="userBase_${escapeHtml(userId)}">
+                  <option value="93" ${assignedBase === "93" ? "selected" : ""}>Base 93</option>
+                  <option value="98" ${assignedBase === "98" ? "selected" : ""}>Base 98</option>
+                  <option value="BOTH" ${assignedBase === "BOTH" ? "selected" : ""}>Both Bases</option>
+                </select>
+                <button type="button" class="admin-btn small-btn" onclick="saveUserBaseAdmin('${escapeHtml(userId)}')">Save Base Assignment</button>
+              </div>
               ${
                 isSelf
                   ? `<span class="muted">Current User</span>`
@@ -3938,6 +3963,31 @@ function loadAllUsers() {
       });
 
       html += `<button class="back-btn" onclick="openAdmin()">Back to Admin Panel</button>`;
+
+function saveUserBaseAdmin(id) {
+  const baseField = document.getElementById("userBase_" + id);
+  if (!id || !baseField) return alert("Missing user or Base assignment.");
+
+  const base = baseField.value;
+  fetch(API_URL + "/api/users", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, action: "update", base })
+  })
+    .then(res => res.json())
+    .then(result => {
+      if (!result.ok) throw new Error(result.message || "Could not update Base assignment.");
+      if (currentUser && String(currentUser.id || "") === String(id)) {
+        currentUser.base = base;
+        sessionStorage.setItem("currentUser", JSON.stringify(currentUser));
+        const welcomeText = document.getElementById("welcomeText");
+        if (welcomeText) welcomeText.textContent = `Welcome, ${currentUser.name} | ${base === "BOTH" ? "Both Bases" : `Base ${base}`}`;
+      }
+      showToast("Base assignment updated.", "success");
+      loadAllUsers();
+    })
+    .catch(error => alert(error.message));
+}
 
       document.getElementById("adminResults").innerHTML = html;
     })
