@@ -2575,3 +2575,19 @@ input[type="checkbox"] {
   flex: 0 0 20px !important;
   accent-color: #16a34a;
 }
+
+.base-duty-row label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+  flex: 1 1 auto !important;
+  margin: 0 !important;
+  text-transform: none !important;
+}
+
+.base-duty-row .base-duty-checkbox {
+  order: -1;
+  flex: 0 0 20px !important;
+}
