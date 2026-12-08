@@ -72,7 +72,6 @@ function buildDutyFilter(base, shift, day) {
     filter.$and.push({
       $or: [
         { days: { $exists: false } },
-        { days: { $size: 0 } },
         { days: day }
       ]
     });
@@ -278,11 +277,11 @@ module.exports = async function handler(req, res) {
       if (view !== "manager") {
         deleteFilter.$or = [{ shift }, { shift: { $exists: false } }];
       }
-      await duties.updateOne(
-        deleteFilter,
-        { $set: { active: false, updatedAt: new Date() } }
-      );
-      return res.status(200).json({ ok: true });
+      const result = await duties.deleteOne(deleteFilter);
+      if (!result.deletedCount) {
+        return res.status(404).json({ ok: false, error: "Duty was not found." });
+      }
+      return res.status(200).json({ ok: true, deletedCount: result.deletedCount });
     }
 
     return res.status(405).json({ ok: false, error: "Method not allowed" });

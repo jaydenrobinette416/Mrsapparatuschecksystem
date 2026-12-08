@@ -1040,7 +1040,7 @@ function renderBaseDutyManager() {
               <span>${day[0]}${day.slice(1).toLowerCase()}</span>
             </label>`).join("")}
         </div>
-        <div class="muted">Leave all days unchecked to schedule this duty every day.</div>
+        <div class="muted">Select the days this duty should appear. Leave all unchecked to keep it unscheduled.</div>
       </fieldset>
       <label for="baseDutyEditorOrder">Sort Order</label>
       <input id="baseDutyEditorOrder" type="number" min="1" step="1" value="1" required>
@@ -1071,11 +1071,12 @@ function renderBaseDutyManagerRows() {
   const shiftFilter = document.getElementById("baseDutyManagerShift").value;
   const categoryFilter = document.getElementById("baseDutyManagerCategory").value;
   const filtered = baseDutyManagerItems.filter(duty => {
-    const dutyDays = Array.isArray(duty.days) ? duty.days : [];
+    const hasDaySchedule = Array.isArray(duty.days);
+    const dutyDays = hasDaySchedule ? duty.days : [];
     const dutyShift = String(duty.shift || "ALL").toUpperCase();
     const dutyCategory = String(duty.category || "Misc");
     const legacySharedShift = getBaseDutyBase() === "93" && dutyShift === "GENERAL" && ["DAY", "NIGHT"].includes(shiftFilter);
-    return (dayFilter === "ALL" || dutyDays.length === 0 || dutyDays.includes(dayFilter)) &&
+    return (dayFilter === "ALL" || (hasDaySchedule ? dutyDays.includes(dayFilter) : true)) &&
       (shiftFilter === "ALL" || dutyShift === shiftFilter || dutyShift === "ALL" || legacySharedShift) &&
       (categoryFilter === "ALL" || dutyCategory === categoryFilter);
   });
@@ -1085,9 +1086,11 @@ function renderBaseDutyManagerRows() {
     return;
   }
 
-  const dayName = duty => Array.isArray(duty.days) && duty.days.length
-    ? duty.days.map(day => `${day[0]}${day.slice(1).toLowerCase()}`).join(", ")
-    : "All days";
+  const dayName = duty => {
+    if (!Array.isArray(duty.days)) return "Every day";
+    if (!duty.days.length) return "Not scheduled";
+    return duty.days.map(day => `${day[0]}${day.slice(1).toLowerCase()}`).join(", ");
+  };
   const shiftName = duty => {
     const shift = String(duty.shift || "ALL").toUpperCase();
     return shift === "ALL" ? "All shifts" : shift === "GENERAL" ? "Shared" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
@@ -1195,7 +1198,7 @@ async function saveBaseDutyEditor(event) {
 }
 
 async function deleteBaseDuty(id) {
-  if (!confirm("Delete this duty?")) return;
+  if (!confirm("Permanently delete this duty? Existing check history will remain.")) return;
   try {
     const params = new URLSearchParams({ base: getBaseDutyBase(), view: "manager", id });
     const response = await fetch(`${API_URL}/api/base-duties?${params}`, { method: "DELETE" });
@@ -3963,6 +3966,12 @@ function loadAllUsers() {
       });
 
       html += `<button class="back-btn" onclick="openAdmin()">Back to Admin Panel</button>`;
+      document.getElementById("adminResults").innerHTML = html;
+    })
+    .catch((error) => {
+      alert(error.message);
+    });
+}
 
 function saveUserBaseAdmin(id) {
   const baseField = document.getElementById("userBase_" + id);
@@ -3987,13 +3996,6 @@ function saveUserBaseAdmin(id) {
       loadAllUsers();
     })
     .catch(error => alert(error.message));
-}
-
-      document.getElementById("adminResults").innerHTML = html;
-    })
-    .catch((error) => {
-      alert(error.message);
-    });
 }
 
 function deleteUserAdmin(id, username) {
