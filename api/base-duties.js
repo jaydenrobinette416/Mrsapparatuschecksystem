@@ -87,6 +87,13 @@ function buildDutyFilter(base, shift, day) {
   return filter;
 }
 
+function findLatestCheck(collection, filter) {
+  return collection.find(filter)
+    .sort({ submittedAt: -1, checkedAt: -1, createdAt: -1 })
+    .limit(1)
+    .next();
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
@@ -143,10 +150,10 @@ module.exports = async function handler(req, res) {
       const checkedBy = String(req.query.checkedBy || "").trim();
       const [items, check] = await Promise.all([
         duties.find(dutyFilter).sort({ order: 1, createdAt: 1 }).toArray(),
-        checks.findOne({ base, checkDate: date, shift, username })
-          .then(existing => existing || checks.findOne({ base, checkDate: date, shift, checkedBy }))
+        findLatestCheck(checks, { base, checkDate: date, shift, username })
+          .then(existing => existing || findLatestCheck(checks, { base, checkDate: date, shift, checkedBy }))
           .then(existing => existing || (base === "93" && shift !== "GENERAL"
-            ? checks.findOne({ base, checkDate: date, shift: "GENERAL", checkedBy })
+            ? findLatestCheck(checks, { base, checkDate: date, shift: "GENERAL", checkedBy })
             : null))
       ]);
 
@@ -254,29 +261,23 @@ module.exports = async function handler(req, res) {
         const notes = String(body.notes || "").trim().slice(0, 2000);
         const now = new Date();
 
-        await checks.updateOne(
-          { base, checkDate: date, shift, username },
-          {
-            $set: {
-              base,
-              checkDate: date,
-              shift,
-              username,
-              notes,
-              completedDutyIds,
-              completedDutyNames: items
-                .filter(item => completedSet.has(String(item._id)))
-                .map(item => item.title || item.name || "Duty"),
-              checkedBy,
-              submittedAt: now,
-              checkedAt: now,
-              updatedAt: now
-            },
-            $setOnInsert: { createdAt: now }
-          },
-          { upsert: true }
-        );
-        return res.status(200).json({ ok: true, date, shift, submittedAt: now });
+        const result = await checks.insertOne({
+          base,
+          checkDate: date,
+          shift,
+          username,
+          notes,
+          completedDutyIds,
+          completedDutyNames: items
+            .filter(item => completedSet.has(String(item._id)))
+            .map(item => item.title || item.name || "Duty"),
+          checkedBy,
+          submittedAt: now,
+          checkedAt: now,
+          createdAt: now,
+          updatedAt: now
+        });
+        return res.status(201).json({ ok: true, id: result.insertedId, date, shift, submittedAt: now });
       }
 
       return res.status(400).json({ ok: false, error: "Unknown action" });
