@@ -225,6 +225,18 @@ module.exports = async function handler(req, res) {
         .collection("checkSubmissions")
         .insertOne(submission);
 
+      const draftUsername = String(body.username || "").trim();
+      if (draftUsername) {
+        try {
+          await db.collection("checkDrafts").deleteOne({
+            username: draftUsername,
+            unit: submission.unit
+          });
+        } catch (error) {
+          console.error("Submitted check draft cleanup failed:", error);
+        }
+      }
+
       const submittedMileage = getSubmittedUnitMileage(submission.responses);
       const submittedServiceMileage = getSubmittedServiceMileage(submission.responses);
       let mileageSyncError = "";

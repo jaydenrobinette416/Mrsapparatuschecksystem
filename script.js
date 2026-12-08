@@ -3738,6 +3738,7 @@ function submitCheckOriginal(unit) {
     body: JSON.stringify({
       unit: checkData.unit,
       base: checkData.base,
+      username: currentUser.username || "",
       checkedBy: checkData.checkedBy,
       status: checkData.status,
       signature: checkData.signature,
