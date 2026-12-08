@@ -4,6 +4,7 @@ let checklistBuilderItemsCache = [];
 let signaturePadHasInk = false;
 let currentCheckBase = "";
 let currentCheckUnit = "";
+let baseDutyItems = [];
 
 // Replace this with your real Vercel API URL.
 const API_URL = "https://apparatus-api.vercel.app";
@@ -314,6 +315,7 @@ function hideAll() {
   document.getElementById("checkView").classList.add("hidden");
   document.getElementById("adminView").classList.add("hidden");
   document.getElementById("fleetView").classList.add("hidden");
+  document.getElementById("baseDutiesView").classList.add("hidden");
 }
 
 function isAdminUser() {
@@ -406,6 +408,7 @@ function handleRouteState(state) {
 
   if (route === "dashboard") return showDashboard(false);
   if (route === "apparatus") return showApparatusPage(false);
+  if (route === "baseDuties") return showBaseDuties(false);
   if (route === "admin") return openAdmin(false);
   if (route === "fleetMap") return showFleetMap(false);
   if (route === "fleetInfo")
@@ -681,6 +684,176 @@ function showApparatusPage(addToHistory = true) {
 
   renderAdminViewSwitch();
   loadDashboardApparatus();
+}
+
+function showBaseDuties(addToHistory = true) {
+  if (!currentUser) {
+    showLogin(false);
+    return;
+  }
+
+  showOnlyPage("baseDutiesView");
+  if (addToHistory) pushRoute("baseDuties");
+  renderBaseDutiesPage();
+}
+
+function getBaseDutyBase() {
+  const selector = document.getElementById("baseDutyBaseSelect");
+  return normalizeBaseText((selector && selector.value) || currentUser.base);
+}
+
+function renderBaseDutiesPage() {
+  const content = document.getElementById("baseDutiesContent");
+  const admin = isAdminUser();
+  const base = normalizeBaseText(currentUser.base);
+
+  content.innerHTML = `
+    <div class="unit-title">Daily Base Duties</div>
+    <div class="base-duty-toolbar">
+      <div class="base-duty-base-control">
+        <label for="baseDutyBaseSelect">Base</label>
+        ${admin
+          ? `<select id="baseDutyBaseSelect" onchange="loadBaseDuties()">
+              <option value="93">Base 93</option>
+              <option value="98">Base 98</option>
+            </select>`
+          : `<strong>Base ${escapeHtml(base)}</strong>`}
+      </div>
+      <div class="base-duty-nav">
+        <button class="small-btn" onclick="showDashboard()">Home</button>
+        <button class="small-btn" onclick="showApparatusPage()">Apparatus Checks</button>
+      </div>
+    </div>
+    <div id="baseDutyStatus" class="muted base-duty-status">Loading today's duties...</div>
+    <div id="baseDutyList" class="base-duty-list"></div>
+    ${admin ? `
+      <form class="base-duty-admin" onsubmit="addBaseDuty(event)">
+        <label for="newBaseDuty">Add a duty</label>
+        <div class="base-duty-add-row">
+          <input id="newBaseDuty" maxlength="200" placeholder="Enter a base duty">
+          <button type="submit">Add Duty</button>
+        </div>
+      </form>` : ""}
+    <button id="saveBaseDutyCheckBtn" class="success-btn" onclick="saveBaseDutyCheck()">Save Today's Checkoff</button>
+    <button class="back-btn" onclick="showDashboard()">Back to Home</button>
+  `;
+
+  const selector = document.getElementById("baseDutyBaseSelect");
+  if (selector) selector.value = base === "98" ? "98" : "93";
+  loadBaseDuties();
+}
+
+async function loadBaseDuties() {
+  const content = document.getElementById("baseDutiesContent");
+  if (!content) return;
+
+  const base = getBaseDutyBase();
+  const list = document.getElementById("baseDutyList");
+  const status = document.getElementById("baseDutyStatus");
+  if (!base) {
+    status.textContent = "Your account does not have a valid base assigned.";
+    return;
+  }
+
+  list.innerHTML = `<div class="muted">Loading...</div>`;
+  try {
+    const response = await fetch(`${API_URL}/api/base-duties?base=${encodeURIComponent(base)}`);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to load duties.");
+
+    baseDutyItems = data.duties || [];
+    const completed = new Set((data.completedDutyIds || []).map(String));
+    const admin = isAdminUser();
+    list.innerHTML = baseDutyItems.length
+      ? baseDutyItems.map(duty => `
+          <div class="base-duty-row">
+            <label>
+              <input class="base-duty-checkbox" type="checkbox" data-duty-id="${escapeHtml(duty._id)}" ${completed.has(String(duty._id)) ? "checked" : ""}>
+              <span>${escapeHtml(duty.name)}</span>
+            </label>
+            ${admin ? `<button type="button" class="small-btn danger-btn" onclick="deleteBaseDuty('${escapeHtml(duty._id)}')" aria-label="Remove ${escapeHtml(duty.name)}">Remove</button>` : ""}
+          </div>`).join("")
+      : `<div class="muted">No duties have been added for this base yet.${admin ? " Add the station's daily duties below." : " Ask an admin to configure this list."}</div>`;
+
+    const savedTime = data.checkedAt
+      ? new Date(data.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : "";
+    status.textContent = data.checkedAt
+      ? `Base ${base} | ${data.date} | Last saved by ${data.checkedBy || "crew member"} at ${savedTime}`
+      : `Base ${base} | ${data.date} | Not saved today`;
+    const saveButton = document.getElementById("saveBaseDutyCheckBtn");
+    if (saveButton) saveButton.disabled = baseDutyItems.length === 0;
+  } catch (error) {
+    list.innerHTML = `<div class="message-item message-urgent">${escapeHtml(error.message)}</div>`;
+    status.textContent = "Today's duties could not be loaded.";
+  }
+}
+
+async function addBaseDuty(event) {
+  event.preventDefault();
+  const input = document.getElementById("newBaseDuty");
+  const name = input.value.trim();
+  if (!name) return;
+
+  try {
+    const response = await fetch(`${API_URL}/api/base-duties`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add-duty", base: getBaseDutyBase(), name })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to add duty.");
+    input.value = "";
+    await loadBaseDuties();
+    showToast("Duty added.", "success");
+  } catch (error) {
+    showToast(escapeHtml(error.message), "error");
+  }
+}
+
+async function deleteBaseDuty(id) {
+  if (!confirm("Remove this duty from the active list?")) return;
+
+  try {
+    const params = new URLSearchParams({ base: getBaseDutyBase(), id });
+    const response = await fetch(`${API_URL}/api/base-duties?${params}`, { method: "DELETE" });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to remove duty.");
+    await loadBaseDuties();
+    showToast("Duty removed.", "success");
+  } catch (error) {
+    showToast(escapeHtml(error.message), "error");
+  }
+}
+
+async function saveBaseDutyCheck() {
+  const button = document.getElementById("saveBaseDutyCheckBtn");
+  const completedDutyIds = Array.from(document.querySelectorAll(".base-duty-checkbox:checked"))
+    .map(input => input.dataset.dutyId);
+  button.disabled = true;
+  button.textContent = "Saving...";
+
+  try {
+    const response = await fetch(`${API_URL}/api/base-duties`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save-check",
+        base: getBaseDutyBase(),
+        completedDutyIds,
+        checkedBy: currentUser.name || currentUser.username || ""
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to save today's checkoff.");
+    await loadBaseDuties();
+    showToast("Today's base duties saved.", "success");
+  } catch (error) {
+    showToast(escapeHtml(error.message), "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Save Today's Checkoff";
+  }
 }
 
 function renderAdminViewSwitch() {

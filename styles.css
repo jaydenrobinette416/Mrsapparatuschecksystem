@@ -449,6 +449,104 @@ textarea {
   font-weight: 700;
 }
 
+.base-duty-toolbar,
+.base-duty-add-row {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.base-duty-base-control {
+  min-width: 150px;
+}
+
+.base-duty-base-control label {
+  margin-top: 0;
+}
+
+.base-duty-base-control strong {
+  display: block;
+  padding: 12px 0;
+}
+
+.base-duty-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.base-duty-status {
+  margin: 18px 0 10px;
+}
+
+.base-duty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  background: #0b1626;
+  border: 1px solid #25364d;
+  border-radius: 8px;
+}
+
+.base-duty-row label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  margin: 0;
+  cursor: pointer;
+}
+
+.base-duty-checkbox {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  accent-color: #16a34a;
+}
+
+.base-duty-admin {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #334155;
+}
+
+.base-duty-add-row input {
+  flex: 1;
+}
+
+.base-duty-add-row button {
+  width: auto;
+  min-width: 130px;
+}
+
+.base-duty-row .small-btn,
+.base-duty-nav .small-btn {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .base-duty-toolbar,
+  .base-duty-add-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .base-duty-nav {
+    justify-content: stretch;
+  }
+
+  .base-duty-nav button,
+  .base-duty-add-row button {
+    width: 100%;
+  }
+}
+
 @media (max-width: 600px) {
   .header {
     padding: 16px 70px;

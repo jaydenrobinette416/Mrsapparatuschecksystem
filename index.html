@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Maiden RescueOps</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="styles.css?v=20261208-core-checks">
+<link rel="stylesheet" href="styles.css?v=20261208-base-duties">
 </head>
 <body>
 <div class="app-shell-header">
@@ -69,6 +69,7 @@
                     <div class="home-card-title">Quick Actions</div>
                     <div class="home-action-grid">
                         <button onclick="showApparatusPage()">Apparatus Checks</button>
+                        <button onclick="showBaseDuties()">Daily Base Duties</button>
                         <button onclick="showFleetMap()">Fleet Map</button>
                         <button id="unitInfoDashboardBtn" class="hidden" onclick="showFleetInfo()">Unit Information</button>
                     </div>
@@ -91,12 +92,17 @@
         <div id="adminViewSwitch"></div>
         <div id="fleetQuickButtons" class="fleet-action-grid">
             <button onclick="showDashboard()">Home</button>
+            <button onclick="showBaseDuties()">Daily Base Duties</button>
             <button onclick="showFleetMap()">Fleet Map</button>
         </div>
         <div class="grid" id="apparatusGrid"></div>
         <button class="back-btn" onclick="showDashboard()">Back to Home</button>
     </div>
 
+
+<div id="baseDutiesView" class="panel hidden">
+        <div id="baseDutiesContent"></div>
+    </div>
 
 <div id="checkView" class="panel hidden">
         <div id="checkForm"></div>
@@ -110,6 +116,6 @@
         <div id="fleetContent"></div>
     </div>
 
-<script src="script.js?v=20261208-core-checks"></script>
+<script src="script.js?v=20261208-base-duties"></script>
 </body>
 </html>
