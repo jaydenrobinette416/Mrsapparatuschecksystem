@@ -6882,22 +6882,31 @@ function fleetInfoCardHtml(u, clickable) {
       .join(" ")
       .toLowerCase(),
   ).slice(1, -1);
+  const details = clickable
+    ? `
+        <div class="fleet-info-lines">
+          <div><strong>Mileage</strong>${escapeHtml(u.mileage || "-")}</div>
+          <div><strong>Service Mileage</strong>${escapeHtml(u.serviceMileage || "-")}</div>
+        </div>`
+    : `
+        <div class="muted">${escapeHtml(title || "No year/make/model entered")}</div>
+        <div class="fleet-info-lines">
+          <div><strong>VIN</strong>${escapeHtml(u.vin || "-")}</div>
+          <div><strong>Tag</strong>${escapeHtml(u.tag || "-")}</div>
+          <div><strong>Mileage</strong>${escapeHtml(u.mileage || "-")}</div>
+          <div><strong>Service Mileage</strong>${escapeHtml(u.serviceMileage || "-")}</div>
+          <div><strong>Fuel Type</strong>${escapeHtml(u.fuelType || "-")}</div>
+          <div><strong>Oil Type</strong>${escapeHtml(u.oilType || "-")}</div>
+          <div><strong>Tire Size</strong>${escapeHtml(u.tireSize || "-")}</div>
+          <div><strong>Insurance Exp</strong>${escapeHtml(u.insuranceExp || "-")}</div>
+          <div><strong>Registration Exp</strong>${escapeHtml(u.registrationExp || "-")}</div>
+        </div>
+        ${u.notes ? `<div class="review-line" style="margin-top:10px;"><strong>Notes:</strong> ${escapeHtml(u.notes)}</div>` : ""}`;
 
   return `
     <div class="fleet-info-card" data-search="${escapeHtml(search)}" ${clickable ? `onclick="openUnitInfo('${escapeJs(u.unit)}')" style="cursor:pointer;"` : ""}>
       <div class="item-name">${escapeHtml(u.unit)}</div>
-      <div class="muted">${escapeHtml(title || "No year/make/model entered")}</div>
-      <div class="fleet-info-lines">
-        <div><strong>VIN</strong>${escapeHtml(u.vin || "-")}</div>
-        <div><strong>Tag</strong>${escapeHtml(u.tag || "-")}</div>
-        <div><strong>Mileage</strong>${escapeHtml(u.mileage || "-")}</div>
-        <div><strong>Fuel Type</strong>${escapeHtml(u.fuelType || "-")}</div>
-        <div><strong>Oil Type</strong>${escapeHtml(u.oilType || "-")}</div>
-        <div><strong>Tire Size</strong>${escapeHtml(u.tireSize || "-")}</div>
-        <div><strong>Insurance Exp</strong>${escapeHtml(u.insuranceExp || "-")}</div>
-        <div><strong>Registration Exp</strong>${escapeHtml(u.registrationExp || "-")}</div>
-      </div>
-      ${u.notes ? `<div class="review-line" style="margin-top:10px;"><strong>Notes:</strong> ${escapeHtml(u.notes)}</div>` : ""}
+      ${details}
     </div>
   `;
 }
@@ -6946,14 +6955,7 @@ function openUnitInfo(unit, addToHistory = true) {
       let html = `<div class="unit-title">${escapeHtml(unit)}</div>`;
 
       if (found) {
-        html += `
-          <div class="admin-row unit-mileage-summary">
-            <div class="unit-mileage-values">
-              <div><strong>Mileage</strong><span>${escapeHtml(found.mileage || "-")}</span></div>
-              <div><strong>Service Mileage</strong><span>${escapeHtml(found.serviceMileage || "-")}</span></div>
-            </div>
-          </div>
-        `;
+        html += fleetInfoCardHtml(found, false);
       } else {
         html += `
           <div class="admin-row" style="text-align:center;">
