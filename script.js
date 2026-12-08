@@ -960,8 +960,8 @@ async function saveBaseDutyCheck() {
     });
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "Unable to submit daily duties.");
-    await loadBaseDuties();
-    showToast("Daily duties submitted.", "success");
+    alert("Daily duties submitted successfully.");
+    showDashboard();
   } catch (error) {
     showToast(escapeHtml(error.message), "error");
   } finally {
