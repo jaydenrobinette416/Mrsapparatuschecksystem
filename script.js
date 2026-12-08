@@ -7028,21 +7028,46 @@ function loadFleetInfoAdmin() {
   document.getElementById("adminResults").innerHTML =
     `<p style="text-align:center;color:#60a5fa;">Loading unit information editor...</p>`;
 
-  fetch(API_URL + "/api/unit-info")
-    .then((res) => res.json())
-    .then((data) => {
-      if (!data.ok) {
-        throw new Error(data.error || "Could not load unit information.");
+  Promise.all([
+    fetch(API_URL + "/api/unit-info").then(res => res.json()),
+    fetch(API_URL + "/api/apparatus?showAll=true").then(res => res.json()),
+    fetch(API_URL + "/api/checklist?listUnits=true").then(res => res.json())
+  ])
+    .then(([unitData, apparatusData, checklistData]) => {
+      if (!unitData.ok) {
+        throw new Error(unitData.error || "Could not load unit information.");
+      }
+      if (!apparatusData.ok) {
+        throw new Error(apparatusData.error || "Could not load checkoff units.");
+      }
+      if (!checklistData.ok) {
+        throw new Error(checklistData.error || "Could not load checkoff definitions.");
       }
 
-      const units = data.units || [];
+      const units = unitData.unitInfo || unitData.units || [];
+      const checkoffUnits = checklistData.units || [];
+      const availableUnits = Array.from(new Set(
+        (apparatusData.units || [])
+          .filter(unit => unit.active !== false)
+          .filter(unit => {
+            const unitName = String(unit.unit || "").trim();
+            const prefixed = unitName.match(/^(?:BASE\s*)?(93|98)\s+(.+)$/i);
+            const base = String(unit.homeBase || unit.base || (prefixed && prefixed[1]) || "").trim();
+            const names = new Set([unitName, `${base} ${unitName}`.trim()]);
+            if (prefixed && prefixed[2]) names.add(prefixed[2].trim());
+            return Boolean(unitName && base && checkoffUnits.some(checkoff =>
+              String(checkoff.base || "").trim() === base && names.has(String(checkoff.unit || "").trim())
+            ));
+          })
+          .map(unit => String(unit.unit || "").trim())
+      ));
 
       let html = `
         <div class="section-title">Unit Information</div>
 
         <div class="admin-row">
           <div class="item-name">Add New Unit Info</div>
-          ${fleetInfoAdminFields("new", {})}
+          ${fleetInfoAdminFields("new", {}, availableUnits)}
           <button class="success-btn" onclick="saveFleetInfoAdmin('new')">
             Add Unit Info
           </button>
@@ -7077,10 +7102,17 @@ function loadFleetInfoAdmin() {
     .catch((error) => alert(error.message));
 }
 
-function fleetInfoAdminFields(id, u) {
+function fleetInfoAdminFields(id, u, availableUnits = []) {
+  const unitField = id === "new"
+    ? `<select id="fleet_unit_${id}" required>
+        <option value="">Select a unit with a checkoff</option>
+        ${availableUnits.map(unit => `<option value="${escapeHtml(unit)}">${escapeHtml(unit)}</option>`).join("")}
+      </select>`
+    : `<input id="fleet_unit_${id}" value="${escapeHtml(u.unit || "")}" placeholder="Example: Medic 1">`;
+
   return `
     <label>Unit</label>
-    <input id="fleet_unit_${id}" value="${escapeHtml(u.unit || "")}" placeholder="Example: Medic 1">
+    ${unitField}
 
     <div class="field-row">
       <div>

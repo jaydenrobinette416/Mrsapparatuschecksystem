@@ -30,6 +30,23 @@ module.exports = async function handler(req, res) {
     const collection = db.collection("checkItems");
 
     if (req.method === "GET") {
+      if (String(req.query.listUnits || "").toLowerCase() === "true") {
+        const units = await collection.aggregate([
+          {
+            $match: {
+              base: { $nin: ["", null] },
+              unit: { $nin: ["", null] },
+              active: { $ne: false }
+            }
+          },
+          { $group: { _id: { base: "$base", unit: "$unit" } } },
+          { $sort: { "_id.base": 1, "_id.unit": 1 } },
+          { $project: { _id: 0, base: "$_id.base", unit: "$_id.unit" } }
+        ]).toArray();
+
+        return res.status(200).json({ ok: true, units });
+      }
+
       const { unit, base } = req.query;
 
       if (!unit || !base) {
