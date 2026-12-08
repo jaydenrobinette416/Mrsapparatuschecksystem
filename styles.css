@@ -611,6 +611,19 @@ textarea {
   gap: 12px;
 }
 
+.base-duty-admin-toolbar {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(160px, 240px);
+  align-items: end;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.base-duty-admin-toolbar button {
+  width: auto;
+  margin: 0;
+}
+
 .base-duty-manager-heading h2 {
   margin: 8px 0;
 }
@@ -783,8 +796,13 @@ textarea {
   }
 
   .base-duty-manager-heading .small-btn,
-  .base-duty-editor-actions button {
+  .base-duty-editor-actions button,
+  .base-duty-admin-toolbar button {
     width: 100%;
+  }
+
+  .base-duty-admin-toolbar {
+    grid-template-columns: 1fr;
   }
 }
 

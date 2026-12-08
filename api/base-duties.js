@@ -38,9 +38,9 @@ function cleanBase(value) {
 }
 
 function cleanShift(value, base, allowAll = false) {
-  if (base !== "98") return "GENERAL";
   const shift = String(value || "").trim().toUpperCase();
   if (allowAll && (!shift || shift === "ALL")) return "ALL";
+  if (base === "93") return ["DAY", "NIGHT", "GENERAL"].includes(shift) ? shift : "";
   return ["DAY", "MINI", "NIGHT"].includes(shift) ? shift : "";
 }
 
@@ -58,11 +58,13 @@ function normalizeDays(value) {
 }
 
 function buildDutyFilter(base, shift, day) {
+  const validShifts = [{ shift }, { shift: { $exists: false } }];
+  if (base === "93" && shift !== "GENERAL") validShifts.push({ shift: "GENERAL" });
   const filter = {
     base,
     active: { $ne: false },
     $and: [
-      { $or: [{ shift }, { shift: { $exists: false } }] }
+      { $or: validShifts }
     ]
   };
 
@@ -137,6 +139,9 @@ module.exports = async function handler(req, res) {
         duties.find(dutyFilter).sort({ order: 1, createdAt: 1 }).toArray(),
         checks.findOne({ base, checkDate: date, shift, username })
           .then(existing => existing || checks.findOne({ base, checkDate: date, shift, checkedBy }))
+          .then(existing => existing || (base === "93" && shift !== "GENERAL"
+            ? checks.findOne({ base, checkDate: date, shift: "GENERAL", checkedBy })
+            : null))
       ]);
 
       return res.status(200).json({

@@ -701,14 +701,30 @@ function showBaseDuties(addToHistory = true) {
 }
 
 function getBaseDutyBase() {
-  const selector = document.getElementById("baseDutyBaseSelect");
+  const adminView = document.getElementById("adminView");
+  const inAdminPanel = adminView && !adminView.classList.contains("hidden");
+  const selector = inAdminPanel
+    ? document.getElementById("baseDutyAdminBaseSelect")
+    : document.getElementById("baseDutyBaseSelect");
   return normalizeBaseText((selector && selector.value) || currentUser.base);
 }
 
 function getBaseDutyShift() {
-  if (getBaseDutyBase() !== "98") return "GENERAL";
   const selector = document.getElementById("baseDutyShiftSelect");
   return selector ? selector.value : "";
+}
+
+function getBaseDutyShiftChoices(base = getBaseDutyBase()) {
+  return normalizeBaseText(base) === "98"
+    ? [
+        { value: "DAY", label: "Day" },
+        { value: "MINI", label: "Mini" },
+        { value: "NIGHT", label: "Night" }
+      ]
+    : [
+        { value: "DAY", label: "Day" },
+        { value: "NIGHT", label: "Night" }
+      ];
 }
 
 function renderBaseDutiesPage() {
@@ -721,7 +737,7 @@ function renderBaseDutiesPage() {
     <div class="base-duty-toolbar">
       <div class="base-duty-base-control">
         <label for="baseDutyBaseSelect">Base</label>
-        ${admin
+        ${admin && base === "BOTH"
           ? `<select id="baseDutyBaseSelect" onchange="changeBaseDutyBase()">
               <option value="93">Base 93</option>
               <option value="98">Base 98</option>
@@ -733,12 +749,6 @@ function renderBaseDutiesPage() {
         <button class="small-btn" onclick="showApparatusPage()">Apparatus Checks</button>
       </div>
     </div>
-    <div class="base-duty-tabs">
-      <button type="button" class="base-duty-tab active" data-tab="checkoff" onclick="changeBaseDutyTab('checkoff')">Daily Checkoff</button>
-      ${admin ? `
-        <button type="button" class="base-duty-tab" data-tab="history" onclick="changeBaseDutyTab('history')">Check History</button>
-        <button type="button" class="base-duty-tab" data-tab="manager" onclick="changeBaseDutyTab('manager')">Duty Manager</button>` : ""}
-    </div>
     <section id="baseDutyCheckoffTab" class="base-duty-tab-panel">
       <div id="baseDutyShiftEntry" class="base-duty-shift-entry">
         <h2>Welcome</h2>
@@ -747,10 +757,6 @@ function renderBaseDutiesPage() {
         <div id="baseDutyShiftPickerContainer">
           <label for="baseDutyShiftSelect">Shift</label>
           <select id="baseDutyShiftSelect">
-            <option value="" selected disabled>Choose a shift</option>
-            <option value="DAY">Day</option>
-            <option value="MINI">Mini</option>
-            <option value="NIGHT">Night</option>
           </select>
         </div>
         <button type="button" onclick="beginBaseDutyCheck()">Continue</button>
@@ -769,13 +775,6 @@ function renderBaseDutiesPage() {
         <button type="button" class="back-btn" onclick="chooseBaseDutyShift()">Change Shift</button>
       </div>
     </section>
-    ${admin ? `
-      <section id="baseDutyHistoryTab" class="base-duty-tab-panel hidden">
-        <div id="baseDutyHistoryContent"></div>
-      </section>
-      <section id="baseDutyManagerTab" class="base-duty-tab-panel hidden">
-        <div id="baseDutyManagerContent"></div>
-      </section>` : ""}
   `;
 
   const baseSelector = document.getElementById("baseDutyBaseSelect");
@@ -785,7 +784,17 @@ function renderBaseDutiesPage() {
 
 function updateBaseDutyShiftPicker() {
   const picker = document.getElementById("baseDutyShiftPickerContainer");
-  if (picker) picker.classList.toggle("hidden", getBaseDutyBase() !== "98");
+  const selector = document.getElementById("baseDutyShiftSelect");
+  if (!picker || !selector) return;
+  const currentShift = selector.value;
+  selector.innerHTML = `
+    <option value="" selected disabled>Choose a shift</option>
+    ${getBaseDutyShiftChoices().map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
+  `;
+  if (getBaseDutyShiftChoices().some(shift => shift.value === currentShift)) {
+    selector.value = currentShift;
+  }
+  picker.classList.remove("hidden");
 }
 
 function changeBaseDutyBase() {
@@ -796,19 +805,13 @@ function changeBaseDutyBase() {
     entry.classList.remove("hidden");
   }
   const shiftSelector = document.getElementById("baseDutyShiftSelect");
-  if (shiftSelector && getBaseDutyBase() === "98") shiftSelector.value = "";
+  if (shiftSelector) shiftSelector.value = "";
   updateBaseDutyShiftPicker();
-  if (document.getElementById("baseDutyManagerTab") && !document.getElementById("baseDutyManagerTab").classList.contains("hidden")) {
-    loadBaseDutyManager();
-  }
-  if (document.getElementById("baseDutyHistoryTab") && !document.getElementById("baseDutyHistoryTab").classList.contains("hidden")) {
-    loadBaseDutyHistory();
-  }
 }
 
 function beginBaseDutyCheck() {
   const shift = getBaseDutyShift();
-  if (getBaseDutyBase() === "98" && !shift) {
+  if (!shift) {
     showToast("Select your shift for today.", "error");
     return;
   }
@@ -822,20 +825,6 @@ function beginBaseDutyCheck() {
 function chooseBaseDutyShift() {
   document.getElementById("baseDutyCheckForm").classList.add("hidden");
   document.getElementById("baseDutyShiftEntry").classList.remove("hidden");
-}
-
-function changeBaseDutyTab(tab) {
-  if (!isAdminUser() && tab !== "checkoff") return;
-  document.querySelectorAll(".base-duty-tab").forEach(button => {
-    button.classList.toggle("active", button.dataset.tab === tab);
-  });
-  document.getElementById("baseDutyCheckoffTab").classList.toggle("hidden", tab !== "checkoff");
-  const historyTab = document.getElementById("baseDutyHistoryTab");
-  const managerTab = document.getElementById("baseDutyManagerTab");
-  if (historyTab) historyTab.classList.toggle("hidden", tab !== "history");
-  if (managerTab) managerTab.classList.toggle("hidden", tab !== "manager");
-  if (tab === "history") loadBaseDutyHistory();
-  if (tab === "manager") loadBaseDutyManager();
 }
 
 async function loadBaseDuties() {
@@ -936,6 +925,35 @@ async function saveBaseDutyCheck() {
   }
 }
 
+function openBaseDutyAdminView(view) {
+  if (!requireAdminPage()) return;
+  const results = document.getElementById("adminResults");
+  const selectedBase = normalizeBaseText(currentUser.base) === "98" ? "98" : "93";
+  const manager = view === "manager";
+
+  results.innerHTML = `
+    <div class="base-duty-admin-toolbar">
+      <button type="button" class="back-btn" onclick="openAdmin(false)">Back to Admin Panel</button>
+      <div>
+        <label for="baseDutyAdminBaseSelect">Base</label>
+        <select id="baseDutyAdminBaseSelect" onchange="changeBaseDutyAdminBase()">
+          <option value="93" ${selectedBase === "93" ? "selected" : ""}>Base 93</option>
+          <option value="98" ${selectedBase === "98" ? "selected" : ""}>Base 98</option>
+        </select>
+      </div>
+    </div>
+    <div id="${manager ? "baseDutyManagerContent" : "baseDutyHistoryContent"}"></div>
+  `;
+
+  if (manager) loadBaseDutyManager();
+  else loadBaseDutyHistory();
+}
+
+function changeBaseDutyAdminBase() {
+  if (document.getElementById("baseDutyManagerContent")) loadBaseDutyManager();
+  if (document.getElementById("baseDutyHistoryContent")) loadBaseDutyHistory();
+}
+
 async function loadBaseDutyManager() {
   const content = document.getElementById("baseDutyManagerContent");
   if (!content) return;
@@ -960,6 +978,7 @@ function renderBaseDutyManager() {
   const priorShift = document.getElementById("baseDutyManagerShift")?.value || "ALL";
   const priorCategory = document.getElementById("baseDutyManagerCategory")?.value || "ALL";
   const days = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+  const shifts = getBaseDutyShiftChoices();
   const categories = [...new Set(baseDutyManagerItems.map(duty => String(duty.category || "Misc").trim()).filter(Boolean))].sort();
 
   content.innerHTML = `
@@ -974,10 +993,8 @@ function renderBaseDutyManager() {
       </select>
       <select id="baseDutyManagerShift" aria-label="Filter by shift" onchange="renderBaseDutyManagerRows()">
         <option value="ALL">All Shifts</option>
-        <option value="DAY">Day</option>
-        <option value="MINI">Mini</option>
-        <option value="NIGHT">Night</option>
-        <option value="GENERAL">General</option>
+        ${shifts.map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
+        ${getBaseDutyBase() === "93" ? `<option value="GENERAL">Shared (legacy)</option>` : ""}
       </select>
       <select id="baseDutyManagerCategory" aria-label="Filter by category" onchange="renderBaseDutyManagerRows()">
         <option value="ALL">All Categories</option>
@@ -993,12 +1010,14 @@ function renderBaseDutyManager() {
       <textarea id="baseDutyEditorDescription" maxlength="2000"></textarea>
       <label for="baseDutyEditorCategory">Category</label>
       <input id="baseDutyEditorCategory" maxlength="80" value="Misc">
+      <label for="baseDutyEditorBase">Base</label>
+      <select id="baseDutyEditorBase" onchange="updateBaseDutyEditorShifts()">
+        <option value="93">Base 93</option>
+        <option value="98">Base 98</option>
+      </select>
       <label for="baseDutyEditorShift">Shift</label>
       <select id="baseDutyEditorShift">
-        <option value="DAY">Day</option>
-        <option value="MINI">Mini</option>
-        <option value="NIGHT">Night</option>
-        <option value="GENERAL">General</option>
+        ${getBaseDutyShiftChoices().map(shift => `<option value="${shift.value}">${shift.label}</option>`).join("")}
       </select>
       <fieldset class="base-duty-days-fieldset">
         <legend>Days of Week</legend>
@@ -1028,7 +1047,7 @@ function renderBaseDutyManager() {
   const shiftSelect = document.getElementById("baseDutyManagerShift");
   const categorySelect = document.getElementById("baseDutyManagerCategory");
   if (days.includes(priorDay)) daySelect.value = priorDay;
-  if (["ALL", "DAY", "MINI", "NIGHT", "GENERAL"].includes(priorShift)) shiftSelect.value = priorShift;
+  if (["ALL", "GENERAL", ...shifts.map(shift => shift.value)].includes(priorShift)) shiftSelect.value = priorShift;
   if (categories.includes(priorCategory)) categorySelect.value = priorCategory;
   renderBaseDutyManagerRows();
 }
@@ -1041,10 +1060,11 @@ function renderBaseDutyManagerRows() {
   const categoryFilter = document.getElementById("baseDutyManagerCategory").value;
   const filtered = baseDutyManagerItems.filter(duty => {
     const dutyDays = Array.isArray(duty.days) ? duty.days : [];
-    const dutyShift = String(duty.shift || (getBaseDutyBase() === "98" ? "ALL" : "GENERAL")).toUpperCase();
+    const dutyShift = String(duty.shift || "ALL").toUpperCase();
     const dutyCategory = String(duty.category || "Misc");
+    const legacySharedShift = getBaseDutyBase() === "93" && dutyShift === "GENERAL" && ["DAY", "NIGHT"].includes(shiftFilter);
     return (dayFilter === "ALL" || dutyDays.length === 0 || dutyDays.includes(dayFilter)) &&
-      (shiftFilter === "ALL" || dutyShift === shiftFilter || dutyShift === "ALL") &&
+      (shiftFilter === "ALL" || dutyShift === shiftFilter || dutyShift === "ALL" || legacySharedShift) &&
       (categoryFilter === "ALL" || dutyCategory === categoryFilter);
   });
 
@@ -1057,8 +1077,8 @@ function renderBaseDutyManagerRows() {
     ? duty.days.map(day => `${day[0]}${day.slice(1).toLowerCase()}`).join(", ")
     : "All days";
   const shiftName = duty => {
-    const shift = String(duty.shift || (getBaseDutyBase() === "98" ? "ALL" : "GENERAL")).toUpperCase();
-    return shift === "ALL" ? "All shifts" : shift === "GENERAL" ? "General" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+    const shift = String(duty.shift || "ALL").toUpperCase();
+    return shift === "ALL" ? "All shifts" : shift === "GENERAL" ? "Shared" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
   };
 
   table.innerHTML = `
@@ -1082,6 +1102,21 @@ function renderBaseDutyManagerRows() {
     </table>`;
 }
 
+function updateBaseDutyEditorShifts(preferredShift = "") {
+  const baseSelect = document.getElementById("baseDutyEditorBase");
+  const shiftSelect = document.getElementById("baseDutyEditorShift");
+  if (!baseSelect || !shiftSelect) return;
+
+  const currentShift = preferredShift || shiftSelect.value;
+  const shifts = getBaseDutyShiftChoices(baseSelect.value);
+  shiftSelect.innerHTML = shifts
+    .map(shift => `<option value="${shift.value}">${shift.label}</option>`)
+    .join("");
+  shiftSelect.value = shifts.some(shift => shift.value === currentShift)
+    ? currentShift
+    : shifts[0].value;
+}
+
 function openBaseDutyEditor(id = "") {
   const duty = baseDutyManagerItems.find(item => String(item._id) === String(id));
   baseDutyEditingId = duty ? String(duty._id) : "";
@@ -1089,10 +1124,11 @@ function openBaseDutyEditor(id = "") {
   document.getElementById("baseDutyEditorTitle").value = duty ? duty.title || duty.name || "" : "";
   document.getElementById("baseDutyEditorDescription").value = duty ? duty.description || "" : "";
   document.getElementById("baseDutyEditorCategory").value = duty ? duty.category || "Misc" : "Misc";
-  const editorShift = document.getElementById("baseDutyEditorShift");
-  editorShift.value = duty
-    ? duty.shift || (getBaseDutyBase() === "98" ? "DAY" : "GENERAL")
-    : (getBaseDutyBase() === "98" ? "DAY" : "GENERAL");
+  const editorBase = document.getElementById("baseDutyEditorBase");
+  editorBase.value = duty ? normalizeBaseText(duty.base || getBaseDutyBase()) : getBaseDutyBase();
+  editorBase.disabled = !!duty;
+  const existingShift = duty ? String(duty.shift || "").toUpperCase() : "";
+  updateBaseDutyEditorShifts(existingShift);
   document.getElementById("baseDutyEditorOrder").value = duty
     ? duty.order || 1
     : Math.max(0, ...baseDutyManagerItems.map(item => Number(item.order) || 0)) + 1;
@@ -1117,7 +1153,7 @@ async function saveBaseDutyEditor(event) {
   const payload = {
     action: baseDutyEditingId ? "update-duty" : "add-duty",
     id: baseDutyEditingId,
-    base: getBaseDutyBase(),
+    base: normalizeBaseText(document.getElementById("baseDutyEditorBase").value),
     title: document.getElementById("baseDutyEditorTitle").value.trim(),
     description: document.getElementById("baseDutyEditorDescription").value.trim(),
     category: document.getElementById("baseDutyEditorCategory").value.trim() || "Misc",
@@ -1137,6 +1173,8 @@ async function saveBaseDutyEditor(event) {
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "Unable to save duty.");
     closeBaseDutyEditor();
+    const managerBase = document.getElementById("baseDutyAdminBaseSelect");
+    if (managerBase) managerBase.value = payload.base;
     await loadBaseDutyManager();
     showToast("Duty saved.", "success");
   } catch (error) {
@@ -1204,7 +1242,7 @@ function renderBaseDutyHistory() {
             ? new Date(submittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
             : "";
           const shift = String(check.shift || "GENERAL");
-          const shiftLabel = shift === "GENERAL" ? "General" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+          const shiftLabel = shift === "GENERAL" ? "Shared" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
           const completedNames = check.completedDutyNames || [];
           return `
             <tr>
@@ -3791,6 +3829,16 @@ function openAdmin(addToHistory = true) {
       <div class="admin-card" onclick="loadCrewMessagesAdmin()">
         <div class="unit-name">Crew Messages</div>
         <div class="muted">Post messages on the home page</div>
+      </div>
+
+      <div class="admin-card" onclick="openBaseDutyAdminView('manager')">
+        <div class="unit-name">Base Duties Manager</div>
+        <div class="muted">Manage shifts, weekdays and required duties</div>
+      </div>
+
+      <div class="admin-card" onclick="openBaseDutyAdminView('history')">
+        <div class="unit-name">Base Duties History</div>
+        <div class="muted">Review submitted daily duties</div>
       </div>
 
     </div>
