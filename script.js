@@ -3766,8 +3766,8 @@ function submitCheckOriginal(unit) {
       hideSavingOverlay();
       if (result.mileageSyncError) {
         showToast(`Check submitted. ${escapeHtml(result.mileageSyncError)}`, "error");
-      } else if (result.mileageUpdated) {
-        showToast("Check submitted. Unit and service mileage updated.", "success");
+      } else if (result.mileageUpdated || result.serviceMileageUpdated) {
+        showToast("Check submitted. Unit mileage information updated.", "success");
       } else {
         showToast("Check submitted successfully.", "success");
       }
@@ -6946,7 +6946,14 @@ function openUnitInfo(unit, addToHistory = true) {
       let html = `<div class="unit-title">${escapeHtml(unit)}</div>`;
 
       if (found) {
-        html += fleetInfoCardHtml(found, false);
+        html += `
+          <div class="admin-row unit-mileage-summary">
+            <div class="unit-mileage-values">
+              <div><strong>Mileage</strong><span>${escapeHtml(found.mileage || "-")}</span></div>
+              <div><strong>Service Mileage</strong><span>${escapeHtml(found.serviceMileage || "-")}</span></div>
+            </div>
+          </div>
+        `;
       } else {
         html += `
           <div class="admin-row" style="text-align:center;">

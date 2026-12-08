@@ -60,12 +60,12 @@ function getEasternTimeString() {
   });
 }
 
-function getSubmittedUnitMileage(responses) {
+function getSubmittedMileageValue(responses, itemNames) {
   const rows = Array.isArray(responses) ? responses : [];
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const response = rows[index] || {};
     const itemName = String(response.item || "").trim().toLowerCase();
-    if (!["miles", "mileage"].includes(itemName)) continue;
+    if (!itemNames.has(itemName)) continue;
     if (!/(^|,)\s*NUMBER\s*(,|$)/i.test(String(response.type || ""))) continue;
 
     const value = String(response.value || "");
@@ -77,6 +77,14 @@ function getSubmittedUnitMileage(responses) {
     if (Number.isFinite(Number(mileage))) return mileage;
   }
   return "";
+}
+
+function getSubmittedUnitMileage(responses) {
+  return getSubmittedMileageValue(responses, new Set(["miles", "mileage"]));
+}
+
+function getSubmittedServiceMileage(responses) {
+  return getSubmittedMileageValue(responses, new Set(["service mileage"]));
 }
 
 
@@ -218,36 +226,40 @@ module.exports = async function handler(req, res) {
         .insertOne(submission);
 
       const submittedMileage = getSubmittedUnitMileage(submission.responses);
+      const submittedServiceMileage = getSubmittedServiceMileage(submission.responses);
       let mileageSyncError = "";
-      if (submittedMileage) {
+      if (submittedMileage || submittedServiceMileage) {
         try {
           const unitInfo = db.collection("unitInfo");
-          const mileageUpdate = {
-            mileage: submittedMileage,
+          const unitInfoUpdate = {
             updatedAt: now
           };
+          if (submittedMileage) unitInfoUpdate.mileage = submittedMileage;
+          if (submittedServiceMileage) unitInfoUpdate.serviceMileage = submittedServiceMileage;
           const updatedUnitInfo = await unitInfo.updateMany(
             { unit: submission.unit },
-            { $set: mileageUpdate }
+            { $set: unitInfoUpdate }
           );
 
           if (!updatedUnitInfo.matchedCount) {
             await unitInfo.insertOne({
               unit: submission.unit,
-              ...mileageUpdate,
+              ...unitInfoUpdate,
               createdAt: now
             });
           }
 
-          await db.collection("serviceSchedule").updateMany(
-            { unit: submission.unit, type: /^MILES$/i },
-            {
-              $set: {
-                currentValue: submittedMileage,
-                updatedAt: now
+          if (submittedMileage) {
+            await db.collection("serviceSchedule").updateMany(
+              { unit: submission.unit, type: /^MILES$/i },
+              {
+                $set: {
+                  currentValue: submittedMileage,
+                  updatedAt: now
+                }
               }
-            }
-          );
+            );
+          }
         } catch (error) {
           console.error("Mileage sync failed after apparatus check submission:", error);
           mileageSyncError = "Unit mileage could not be synced automatically.";
@@ -297,6 +309,7 @@ module.exports = async function handler(req, res) {
         checkDate: submission.checkDate,
         checkTime: submission.checkTime,
         mileageUpdated: Boolean(submittedMileage) && !mileageSyncError,
+        serviceMileageUpdated: Boolean(submittedServiceMileage) && !mileageSyncError,
         mileageSyncError
       });
     }
