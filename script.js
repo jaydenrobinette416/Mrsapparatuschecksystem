@@ -893,7 +893,7 @@ async function loadBaseDuties() {
     if (!response.ok || !data.ok) throw new Error(data.error || "Unable to load duties.");
 
     baseDutyItems = data.duties || [];
-    const completed = new Set((data.completedDutyIds || []).map(String));
+    const completed = new Set(data.checkedAt ? [] : (data.completedDutyIds || []).map(String));
     list.innerHTML = baseDutyItems.length
       ? baseDutyItems.map(duty => {
           const title = duty.title || duty.name || "Duty";
@@ -918,10 +918,10 @@ async function loadBaseDuties() {
       ? submittedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
       : "";
     status.textContent = data.checkedAt
-      ? `Submitted today by ${data.checkedBy || "you"} at ${savedTime}`
+      ? `Previously submitted today by ${data.checkedBy || "you"} at ${savedTime}`
       : `${data.weekday || "Today"} | Not submitted`;
     const notes = document.getElementById("baseDutyNotes");
-    if (notes) notes.value = data.notes || "";
+    if (notes) notes.value = data.checkedAt ? "" : data.notes || "";
     const saveButton = document.getElementById("saveBaseDutyCheckBtn");
     if (saveButton) saveButton.disabled = baseDutyItems.length === 0;
   } catch (error) {
