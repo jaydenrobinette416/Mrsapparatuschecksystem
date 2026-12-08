@@ -1301,10 +1301,16 @@ function renderBaseDutyHistory() {
             : date;
           const submittedAt = check.submittedAt || check.checkedAt;
           const time = submittedAt
-            ? new Date(submittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+            ? new Date(submittedAt).toLocaleTimeString("en-US", {
+                timeZone: "America/New_York",
+                hour: "numeric",
+                minute: "2-digit"
+              })
             : "";
           const shift = String(check.shift || "GENERAL");
-          const shiftLabel = shift === "GENERAL" ? "Shared" : `${shift[0]}${shift.slice(1).toLowerCase()}`;
+          const shiftLabel = shift === "GENERAL"
+            ? "Shared"
+            : `${shift[0]}${shift.slice(1).toLowerCase()}`;
           const completedNames = check.completedDutyNames || [];
           return `
             <tr>
@@ -1313,15 +1319,32 @@ function renderBaseDutyHistory() {
               <td>${escapeHtml(shiftLabel)}</td>
               <td>${escapeHtml(time)}</td>
               <td>${completedNames.length}</td>
-              <td><details><summary>View</summary>
-                <div class="base-duty-history-detail">
-                  <strong>Completed duties</strong>
-                  ${completedNames.length
-                    ? `<ul>${completedNames.map(name => `<li>${escapeHtml(name)}</li>`).join("")}</ul>`
-                    : `<div class="muted">No completed duties recorded.</div>`}
-                  <strong>Notes</strong>
-                  <div>${escapeHtml(check.notes || "No notes.")}</div>
-                </div>
+              <td><details class="base-duty-report-disclosure">
+                <summary>Daily Duty Report</summary>
+                <article class="base-duty-report">
+                  <button type="button" class="small-btn back-btn" onclick="this.closest('details').open = false">Back</button>
+                  <h3>Daily Duty Report</h3>
+                  <div class="base-duty-report-meta">
+                    <div><strong>Date:</strong> ${escapeHtml(dateLabel)}</div>
+                    <div><strong>User:</strong> ${escapeHtml(check.checkedBy || check.username || "")}</div>
+                    <div><strong>Shift:</strong> ${escapeHtml(shiftLabel)}</div>
+                    <div><strong>Time:</strong> ${escapeHtml(time)}</div>
+                  </div>
+                  <section class="base-duty-report-section">
+                    <h4>Completed Duties</h4>
+                    ${completedNames.length
+                      ? `<div class="base-duty-report-items">${completedNames.map(name => `
+                          <div class="base-duty-report-item">
+                            <span>${escapeHtml(name)}</span>
+                            <time>${escapeHtml(time)}</time>
+                          </div>`).join("")}</div>`
+                      : `<div class="muted">No completed duties recorded.</div>`}
+                  </section>
+                  <section class="base-duty-report-section">
+                    <h4>Notes</h4>
+                    <p>${escapeHtml(check.notes || "No notes.")}</p>
+                  </section>
+                </article>
               </details></td>
             </tr>`;
         }).join("") || `<tr><td colspan="6">No matching submissions.</td></tr>`}</tbody>

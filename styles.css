@@ -2632,6 +2632,108 @@ input[type="checkbox"] {
   accent-color: #16a34a;
 }
 
+.base-duty-report-disclosure > summary {
+  width: fit-content;
+  padding: 8px 12px;
+  color: #bfdbfe;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.base-duty-report-disclosure[open] > summary {
+  margin-bottom: 10px;
+}
+
+.base-duty-report {
+  padding: 18px;
+  background: #071522;
+  border: 1px solid #25364d;
+  border-radius: 10px;
+  color: #f8fafc;
+}
+
+.base-duty-report > .small-btn {
+  display: block;
+  width: auto !important;
+  min-width: 64px;
+  min-height: 36px !important;
+  margin: 0 0 8px !important;
+  padding: 8px 14px !important;
+  font-size: 14px !important;
+}
+
+.base-duty-report h3 {
+  margin: 0 0 16px;
+  font-size: 22px;
+}
+
+.base-duty-report-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.base-duty-report-meta > div {
+  min-width: 0;
+  padding: 12px;
+  background: #101d30;
+  border: 1px solid #25364d;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.base-duty-report-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #25364d;
+}
+
+.base-duty-report-section h4 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.base-duty-report-items {
+  display: grid;
+  gap: 8px;
+}
+
+.base-duty-report-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  background: #101d30;
+  border: 1px solid #25364d;
+  border-left: 4px solid #22c55e;
+  border-radius: 7px;
+}
+
+.base-duty-report-item time {
+  flex: 0 0 auto;
+  color: #bfdbfe;
+  font-size: 13px;
+}
+
+.base-duty-report-section p {
+  margin: 0;
+  color: #94a3b8;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 700px) {
+  .base-duty-report-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .base-duty-report-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
 .base-duty-row label {
   display: flex !important;
   flex-direction: row !important;
