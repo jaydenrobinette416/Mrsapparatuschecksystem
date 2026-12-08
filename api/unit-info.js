@@ -72,10 +72,29 @@ module.exports = async function handler(req, res) {
             }
           ]).toArray()
         : [];
+      const mileageServices = unitNames.length
+        ? await db.collection("serviceSchedule").find({
+            unit: { $in: unitNames },
+            type: /^MILES$/i,
+            active: { $ne: false }
+          }).project({
+            unit: 1,
+            serviceItem: 1,
+            currentValue: 1,
+            dueAt: 1
+          }).sort({ unit: 1, serviceItem: 1 }).toArray()
+        : [];
       const checksByUnit = new Map(latestChecks.map(check => [String(check._id), check]));
+      const servicesByUnit = new Map();
+      mileageServices.forEach(service => {
+        const key = String(service.unit || "");
+        if (!servicesByUnit.has(key)) servicesByUnit.set(key, []);
+        servicesByUnit.get(key).push(service);
+      });
       const enrichedData = data.map(info => {
         const latestCheck = checksByUnit.get(String(info.unit || ""));
-        if (!latestCheck) return info;
+        const serviceItems = servicesByUnit.get(String(info.unit || "")) || [];
+        if (!latestCheck) return { ...info, serviceItems };
 
         const checkTime = new Date(latestCheck.createdAt || 0).getTime();
         const infoTime = new Date(info.updatedAt || info.createdAt || 0).getTime();
@@ -88,7 +107,8 @@ module.exports = async function handler(req, res) {
           mileage: checkIsNewer && mileageFromCheck ? mileageFromCheck : info.mileage || mileageFromCheck || "",
           serviceMileage: checkIsNewer && serviceMileageFromCheck
             ? serviceMileageFromCheck
-            : info.serviceMileage || serviceMileageFromCheck || ""
+            : info.serviceMileage || serviceMileageFromCheck || "",
+          serviceItems
         };
       });
 

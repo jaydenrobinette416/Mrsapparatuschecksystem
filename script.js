@@ -6875,6 +6875,37 @@ function renderFleetInfo(units) {
   document.getElementById("fleetContent").innerHTML = html;
 }
 
+function fleetServiceMileageHtml(unitInfo) {
+  const services = Array.isArray(unitInfo.serviceItems) ? unitInfo.serviceItems : [];
+  const rows = services.map(service => {
+    const current = Number(String(service.currentValue || "").replace(/,/g, ""));
+    const due = Number(String(service.dueAt || "").replace(/,/g, ""));
+    if (!Number.isFinite(current) || !Number.isFinite(due)) return "";
+
+    const remaining = due - current;
+    const statusClass = remaining <= 0
+      ? "status-red"
+      : remaining <= 500
+        ? "status-yellow"
+        : "status-green";
+    const statusText = remaining < 0
+      ? `${Math.abs(remaining).toLocaleString("en-US")} MILES OVERDUE`
+      : remaining === 0
+        ? "DUE NOW"
+        : `${remaining.toLocaleString("en-US")} MILES LEFT`;
+
+    return `
+      <div class="fleet-service-mileage-row">
+        <strong>${escapeHtml(service.serviceItem || "Service")}</strong>
+        <span class="fleet-service-mileage-value ${statusClass}">${escapeHtml(statusText)}</span>
+      </div>`;
+  }).filter(Boolean);
+
+  return rows.length
+    ? `<div class="fleet-service-mileage"><strong class="fleet-service-mileage-heading">Miles to Service</strong>${rows.join("")}</div>`
+    : "";
+}
+
 function fleetInfoCardHtml(u, clickable) {
   const title = [u.year, u.make, u.model].filter(Boolean).join(" ");
   const search = JSON.stringify(
@@ -6907,6 +6938,7 @@ function fleetInfoCardHtml(u, clickable) {
     <div class="fleet-info-card" data-search="${escapeHtml(search)}" ${clickable ? `onclick="openUnitInfo('${escapeJs(u.unit)}')" style="cursor:pointer;"` : ""}>
       <div class="item-name">${escapeHtml(u.unit)}</div>
       ${details}
+      ${fleetServiceMileageHtml(u)}
     </div>
   `;
 }

@@ -1618,6 +1618,40 @@ textarea {
   text-transform: uppercase;
   margin-bottom: 3px;
 }
+.fleet-service-mileage {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #25364d;
+}
+.fleet-service-mileage-heading {
+  color: #94a3b8;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.fleet-service-mileage-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #07111f;
+  border: 1px solid #25364d;
+  border-radius: 6px;
+}
+.fleet-service-mileage-value {
+  font-weight: 800;
+  text-align: right;
+}
+.fleet-service-mileage-value.status-green {
+  color: #4ade80;
+}
+.fleet-service-mileage-value.status-yellow {
+  color: #facc15;
+}
+.fleet-service-mileage-value.status-red {
+  color: #f87171;
+}
 .unit-mileage-summary {
   max-width: 760px;
   margin: 18px auto;
