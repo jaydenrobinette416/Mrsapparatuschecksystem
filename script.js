@@ -2142,6 +2142,7 @@ function buildCheckForm(unit, items) {
   html += `
     <div class="check-page-shell">
       <aside class="check-page-sidebar" aria-label="Checklist pages">
+        <button type="button" class="back-btn check-home-btn" onclick="showDashboard()" title="Return to dashboard">Home</button>
         <button type="button" class="sidebar-toggle" onclick="toggleSectionSidebar()" aria-expanded="true">Hide</button>
         <div id="checkPageList" class="section-page-list">
           ${pages

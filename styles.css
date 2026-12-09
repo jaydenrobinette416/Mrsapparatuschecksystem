@@ -352,6 +352,14 @@ textarea {
   display: none;
 }
 
+.check-home-btn {
+  width: 100%;
+  min-height: 38px;
+  margin: 0 0 8px;
+  padding: 8px 2px;
+  font-size: 12px;
+}
+
 .sidebar-toggle {
   width: 100%;
   margin: 0 0 10px;
