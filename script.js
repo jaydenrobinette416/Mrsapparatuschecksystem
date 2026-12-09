@@ -1925,13 +1925,6 @@ function restoreCheckSection(unit) {
     }
 
     showSectionPage(index);
-
-    if (index === pages.length - 1) {
-      buildReviewSummary();
-      setTimeout(function () {
-        initSignaturePad();
-      }, 50);
-    }
   } catch (err) {
     console.error("Section restore failed", err);
     showSectionPage(0);
@@ -2675,22 +2668,21 @@ function showSectionPage(index) {
     saveCheckSection(currentCheckUnit, index);
   }
 
+  if (index === pages.length - 1) {
+    buildReviewSummary();
+    setTimeout(function () {
+      if (getCurrentSectionPageIndex() === index) {
+        initSignaturePad();
+      }
+    }, 50);
+  }
+
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function nextSectionPage() {
   const current = getCurrentSectionPageIndex();
   showSectionPage(current + 1);
-
-  const pages = Array.from(document.querySelectorAll(".section-page"));
-  const newIndex = getCurrentSectionPageIndex();
-
-  if (newIndex === pages.length - 1) {
-    buildReviewSummary();
-    setTimeout(function () {
-      initSignaturePad();
-    }, 50);
-  }
 }
 
 function prevSectionPage() {
@@ -3232,9 +3224,11 @@ function initSignaturePad() {
   }
 
   if (!canvas) return;
+  if (canvas.dataset.signatureReady === "true") return;
 
   // Reset old event handlers/listeners by replacing the canvas with a clean clone.
   const freshCanvas = canvas.cloneNode(true);
+  freshCanvas.dataset.signatureReady = "true";
   canvas.parentNode.replaceChild(freshCanvas, canvas);
 
   const ctx = freshCanvas.getContext("2d");
