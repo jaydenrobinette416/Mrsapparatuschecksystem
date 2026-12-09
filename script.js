@@ -2596,6 +2596,11 @@ function buildCheckForm(unit, items) {
 
   document.getElementById("checkForm").innerHTML = html;
 
+  const signatureName = document.getElementById("signatureName");
+  if (signatureName && currentUser) {
+    signatureName.value = currentUser.name || "";
+  }
+
   restoreCheckDraft(unit);
   initYesNoReasonListeners();
   enableCheckDraftAutoSave(unit);
