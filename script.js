@@ -2137,13 +2137,18 @@ function buildCheckForm(unit, items) {
     return priorityDiff !== 0 ? priorityDiff : 0;
   });
 
-  let html = `<div class="unit-title">${unit}</div>`;
+  let html = `
+    <div class="unit-title check-unit-header">
+      <span>${unit}</span>
+      <button type="button" class="back-btn check-home-btn" onclick="showDashboard()" title="Return to dashboard">Home</button>
+    </div>
+  `;
 
   html += `
     <div class="check-page-shell">
-      <aside class="check-page-sidebar" aria-label="Checklist pages">
-        <button type="button" class="back-btn check-home-btn" onclick="showDashboard()" title="Return to dashboard">Home</button>
-        <button type="button" class="sidebar-toggle" onclick="toggleSectionSidebar()" aria-expanded="true">Hide</button>
+      <div class="check-page-overlay" onclick="closeSectionSidebar()" aria-hidden="true"></div>
+      <aside class="check-page-sidebar" aria-label="Checklist pages" aria-hidden="true">
+        <button type="button" class="sidebar-toggle" onclick="closeSectionSidebar()">Close</button>
         <div id="checkPageList" class="section-page-list">
           ${pages
             .map(
@@ -2172,6 +2177,14 @@ function buildCheckForm(unit, items) {
         </div>
       </aside>
       <div class="check-page-main">
+        <button
+          id="sectionPagesToggle"
+          type="button"
+          class="section-pages-toggle"
+          onclick="toggleSectionSidebar()"
+          aria-expanded="false"
+          aria-controls="checkPageList"
+        >Pages</button>
   `;
 
   if (pages.length === 0) {
@@ -2633,19 +2646,22 @@ function syncSectionPageBar(activeIndex = getCurrentSectionPageIndex()) {
 
 function toggleSectionSidebar(force) {
   const sidebar = document.querySelector(".check-page-sidebar");
-  if (!sidebar) return;
+  const overlay = document.querySelector(".check-page-overlay");
+  if (!sidebar || !overlay) return;
 
-  const shouldCollapse =
-    typeof force === "boolean"
-      ? force
-      : !sidebar.classList.contains("collapsed");
-  sidebar.classList.toggle("collapsed", shouldCollapse);
+  const shouldOpen =
+    typeof force === "boolean" ? force : !sidebar.classList.contains("open");
+  sidebar.classList.toggle("open", shouldOpen);
+  overlay.classList.toggle("open", shouldOpen);
+  sidebar.setAttribute("aria-hidden", String(!shouldOpen));
+  overlay.setAttribute("aria-hidden", String(!shouldOpen));
 
-  const toggleBtn = sidebar.querySelector(".sidebar-toggle");
-  if (toggleBtn) {
-    toggleBtn.textContent = shouldCollapse ? "Pages" : "Hide";
-    toggleBtn.setAttribute("aria-expanded", String(!shouldCollapse));
-  }
+  const toggleBtn = document.getElementById("sectionPagesToggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(shouldOpen));
+}
+
+function closeSectionSidebar() {
+  toggleSectionSidebar(false);
 }
 
 function getChecklistPagePriority(name) {
@@ -2661,6 +2677,7 @@ function showSectionPage(index) {
   const pages = Array.from(document.querySelectorAll(".section-page"));
   if (index < 0 || index >= pages.length) return;
 
+  closeSectionSidebar();
   pages.forEach((page) => page.classList.remove("active"));
   pages[index].classList.add("active");
   syncSectionPageBar(index);
