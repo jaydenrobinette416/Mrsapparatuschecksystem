@@ -1,4 +1,5 @@
 const { MongoClient } = require("mongodb");
+const publishNtfy = require("../lib/ntfy");
 
 let cachedDb = null;
 
@@ -87,6 +88,97 @@ function getSubmittedServiceMileage(responses) {
   return getSubmittedMileageValue(responses, new Set(["service mileage"]));
 }
 
+async function notifyAtOilChangesWithin500Miles(db, unit, currentMileage) {
+  const serviceSchedule = db.collection("serviceSchedule");
+  const services = await serviceSchedule.find({
+    unit,
+    type: /^MILES$/i,
+    active: { $ne: false },
+    serviceItem: /\bAT\s+oil\s+change\b/i
+  }).toArray();
+  const notificationErrors = [];
+  const mileage = Number(String(currentMileage || "").replace(/,/g, ""));
+
+  if (!Number.isFinite(mileage)) return notificationErrors;
+
+  for (const service of services) {
+    const dueMileage = Number(String(service.dueAt || "").replace(/,/g, ""));
+    const dueKey = String(service.dueAt || "").trim();
+    if (!dueKey || !Number.isFinite(dueMileage) || dueMileage - mileage > 500) {
+      continue;
+    }
+
+    const claimedAt = new Date();
+    const staleClaimBefore = new Date(claimedAt.getTime() - 2 * 60 * 1000);
+    const claim = await serviceSchedule.updateOne(
+      {
+        _id: service._id,
+        ntfy500NotifiedDueAt: { $ne: dueKey },
+        $or: [
+          { ntfy500PendingAt: { $exists: false } },
+          { ntfy500PendingAt: { $lt: staleClaimBefore } }
+        ]
+      },
+      {
+        $set: {
+          ntfy500PendingAt: claimedAt,
+          ntfy500PendingDueAt: dueKey
+        }
+      }
+    );
+    if (!claim.modifiedCount) continue;
+
+    const remaining = dueMileage - mileage;
+    const distance = remaining >= 0
+      ? `due in ${remaining.toLocaleString("en-US")} miles`
+      : `${Math.abs(remaining).toLocaleString("en-US")} miles overdue`;
+
+    try {
+      await publishNtfy({
+        title: `${unit} AT oil change reminder`,
+        message: `AT oil change for ${unit} is ${distance} (scheduled at ${dueMileage.toLocaleString("en-US")} miles).`,
+        priority: remaining <= 0 ? "high" : "default",
+        tags: remaining <= 0 ? ["warning"] : ["wrench"]
+      });
+      await serviceSchedule.updateOne(
+        {
+          _id: service._id,
+          ntfy500PendingAt: claimedAt,
+          ntfy500PendingDueAt: dueKey
+        },
+        {
+          $set: {
+            ntfy500NotifiedDueAt: dueKey,
+            ntfy500NotifiedAt: new Date()
+          },
+          $unset: {
+            ntfy500PendingAt: "",
+            ntfy500PendingDueAt: ""
+          }
+        }
+      );
+    } catch (error) {
+      await serviceSchedule.updateOne(
+        {
+          _id: service._id,
+          ntfy500PendingAt: claimedAt,
+          ntfy500PendingDueAt: dueKey
+        },
+        {
+          $unset: {
+            ntfy500PendingAt: "",
+            ntfy500PendingDueAt: ""
+          }
+        }
+      );
+      console.error("ntfy AT oil change notification failed:", error);
+      notificationErrors.push(`AT oil change notification failed: ${error.message}`);
+    }
+  }
+
+  return notificationErrors;
+}
+
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -125,6 +217,8 @@ module.exports = async function handler(req, res) {
               base: String(body.base || "").trim(),
               medicalBagTag: String(body.medicalBagTag || ""),
               data: body.data || [],
+              issueReported: body.issueReported === true,
+              issueDescription: String(body.issueDescription || "").trim().slice(0, 2000),
               updatedAt: new Date()
             }
           },
@@ -181,12 +275,18 @@ module.exports = async function handler(req, res) {
     if (req.method === "POST") {
       const body = req.body || {};
       const now = new Date();
+      const issueReported =
+        body.issueReported === true ||
+        String(body.issueReported || "").toLowerCase() === "true";
+      const issueDescription = String(body.issueDescription || "").trim().slice(0, 2000);
 
       const submission = {
         unit: String(body.unit || "").trim(),
         base: String(body.base || "").trim(),
         checkedBy: String(body.checkedBy || "").trim(),
-        status: String(body.status || "COMPLETE").trim(),
+        status: issueReported ? "ISSUES" : String(body.status || "COMPLETE").trim(),
+        issueReported,
+        issueDescription: issueReported ? issueDescription : "",
         checkDate: getOperationalEasternDateString(),
         checkTime: getEasternTimeString(),
         signature: body.signature || "",
@@ -200,6 +300,13 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({
           ok: false,
           error: "Missing unit or base"
+        });
+      }
+
+      if (issueReported && !issueDescription) {
+        return res.status(400).json({
+          ok: false,
+          error: "A problem description is required when reporting an issue"
         });
       }
 
@@ -224,6 +331,21 @@ module.exports = async function handler(req, res) {
       const result = await db
         .collection("checkSubmissions")
         .insertOne(submission);
+      const notificationErrors = [];
+
+      if (submission.issueReported) {
+        try {
+          await publishNtfy({
+            title: `${submission.unit} problem reported`,
+            message: `A problem was reported during the apparatus check for Base ${submission.base}. Open RescueOps to view details.`,
+            priority: "high",
+            tags: ["warning"]
+          });
+        } catch (error) {
+          console.error("ntfy reported-problem notification failed:", error);
+          notificationErrors.push(`Problem notification failed: ${error.message}`);
+        }
+      }
 
       const draftUsername = String(body.username || "").trim();
       if (draftUsername) {
@@ -278,6 +400,17 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      if (submittedMileage) {
+        try {
+          notificationErrors.push(
+            ...await notifyAtOilChangesWithin500Miles(db, submission.unit, submittedMileage)
+          );
+        } catch (error) {
+          console.error("ntfy AT oil change reminder check failed:", error);
+          notificationErrors.push(`AT oil change reminder check failed: ${error.message}`);
+        }
+      }
+
       if (submission.medicalBagTag) {
         await db.collection("apparatus").updateOne(
           { unit: submission.unit },
@@ -322,7 +455,8 @@ module.exports = async function handler(req, res) {
         checkTime: submission.checkTime,
         mileageUpdated: Boolean(submittedMileage) && !mileageSyncError,
         serviceMileageUpdated: Boolean(submittedServiceMileage) && !mileageSyncError,
-        mileageSyncError
+        mileageSyncError,
+        notificationErrors
       });
     }
 

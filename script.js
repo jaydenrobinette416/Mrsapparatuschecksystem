@@ -2122,6 +2122,12 @@ function renderMedicalBagTagField() {
     </div>
   `;
 }
+function toggleCheckIssueDescription(checkbox) {
+  const descriptionBox = document.getElementById("issueDescriptionBox");
+  if (!descriptionBox) return;
+  descriptionBox.classList.toggle("hidden", !checkbox.checked);
+}
+
 function buildCheckForm(unit, items) {
   let pages = [];
   let pageMap = {};
@@ -2564,6 +2570,17 @@ function buildCheckForm(unit, items) {
       </div>
 
       <div id="reviewSummary"></div>
+
+      <div class="check-issue-box">
+        <label class="check-issue-toggle">
+          <input id="issueReported" type="checkbox" onchange="toggleCheckIssueDescription(this)">
+          <span>Is anything broken or having a problem?</span>
+        </label>
+        <div id="issueDescriptionBox" class="hidden">
+          <label for="issueDescription">Describe the problem</label>
+          <textarea id="issueDescription" maxlength="2000" rows="4" placeholder="Describe what is broken or needs attention"></textarea>
+        </div>
+      </div>
 
       <div class="section-title">Certification</div>
 
@@ -3366,6 +3383,16 @@ function submitCheckOriginal(unit) {
   const medicalBagTag = String(
     document.getElementById("medicalBagTag")?.value || "",
   ).trim();
+  const issueReported = !!document.getElementById("issueReported")?.checked;
+  const issueDescription = String(
+    document.getElementById("issueDescription")?.value || "",
+  ).trim();
+
+  if (issueReported && !issueDescription) {
+    alert("Please describe the problem before submitting.");
+    document.getElementById("issueDescription")?.focus();
+    return;
+  }
 
   if (!signature) {
     alert("Signature is required before submitting this check.");
@@ -3711,9 +3738,11 @@ function submitCheckOriginal(unit) {
         (currentUser && currentUser.base ? currentUser.base : ""),
     ),
     checkedBy: currentUser.name,
-    status: hasIssue ? "ISSUES" : "COMPLETE",
+    status: hasIssue || issueReported ? "ISSUES" : "COMPLETE",
     signature: signature,
     medicalBagTag: medicalBagTag,
+    issueReported: issueReported,
+    issueDescription: issueReported ? issueDescription : "",
     signatureName: document.getElementById("signatureName")
       ? document.getElementById("signatureName").value
       : currentUser.name,
@@ -3744,6 +3773,8 @@ function submitCheckOriginal(unit) {
       signature: checkData.signature,
       signatureName: checkData.signatureName,
       medicalBagTag: checkData.medicalBagTag,
+      issueReported: checkData.issueReported,
+      issueDescription: checkData.issueDescription,
       responses: checkData.items,
       allowDuplicate: isAdminUser(),
     }),
@@ -3765,7 +3796,12 @@ function submitCheckOriginal(unit) {
 
       await clearCheckDraft(unit);
       hideSavingOverlay();
-      if (result.mileageSyncError) {
+      if (Array.isArray(result.notificationErrors) && result.notificationErrors.length) {
+        showToast(
+          `Check submitted, but a push notification failed: ${escapeHtml(result.notificationErrors.join(" "))}`,
+          "error",
+        );
+      } else if (result.mileageSyncError) {
         showToast(`Check submitted. ${escapeHtml(result.mileageSyncError)}`, "error");
       } else if (result.mileageUpdated || result.serviceMileageUpdated) {
         showToast("Check submitted. Unit mileage information updated.", "success");
@@ -5351,6 +5387,13 @@ function renderChecklistStyleReport(check, checkId) {
         <strong>Check ID:</strong> ${escapeHtml(check._id || check.checkId || checkId || "")}
       </div>
   `;
+
+  if (check.issueReported && check.issueDescription) {
+    html += `
+      <div class="section-title">Reported Problem</div>
+      <div class="admin-row check-issue-report">${escapeHtml(check.issueDescription)}</div>
+    `;
+  }
 
   if (details.length === 0) {
     html += `<div class="admin-row">No checklist responses were saved with this report.</div>`;
@@ -7320,6 +7363,8 @@ async function saveCheckDraft(unit) {
         ),
         medicalBagTag: document.getElementById("medicalBagTag")?.value || "",
         data: getCheckDraftData(),
+        issueReported: !!document.getElementById("issueReported")?.checked,
+        issueDescription: document.getElementById("issueDescription")?.value || "",
       }),
     }));
     checkDraftSaveTasks.set(key, saveTask);
@@ -7351,6 +7396,15 @@ async function restoreCheckDraft(unit) {
     const bagTagField = document.getElementById("medicalBagTag");
     if (bagTagField && payload.draft.medicalBagTag) {
       bagTagField.value = payload.draft.medicalBagTag;
+    }
+    const issueReportedField = document.getElementById("issueReported");
+    const issueDescriptionField = document.getElementById("issueDescription");
+    if (issueReportedField) {
+      issueReportedField.checked = payload.draft.issueReported === true;
+      toggleCheckIssueDescription(issueReportedField);
+    }
+    if (issueDescriptionField) {
+      issueDescriptionField.value = payload.draft.issueDescription || "";
     }
 
     const cards = Array.from(
