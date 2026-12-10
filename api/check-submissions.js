@@ -135,8 +135,8 @@ async function notifyAtOilChangesWithin500Miles(db, unit, currentMileage) {
 
     try {
       await publishNtfy({
-        title: `${unit} AT oil change reminder`,
-        message: `AT oil change for ${unit} is ${distance} (scheduled at ${dueMileage.toLocaleString("en-US")} miles).`,
+        title: `${unit} Service due`,
+        message: `Service due for ${unit} is ${distance} (scheduled at ${dueMileage.toLocaleString("en-US")} miles).`,
         priority: remaining <= 0 ? "high" : "default",
         tags: remaining <= 0 ? ["warning"] : ["wrench"]
       });
