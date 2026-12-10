@@ -5002,7 +5002,7 @@ function refreshChecklistBuilder() {
         </div>
 
         <div class="builder-help">
-          Drag items by the handle to reorder them, then click <strong>Save Item Order</strong>.
+          Drag an item to reorder it. Hold it and use the mouse wheel to scroll, then click <strong>Save Item Order</strong>.
           On phones/tablets, use Move Up and Move Down.
         </div>
 
@@ -5016,7 +5016,6 @@ function refreshChecklistBuilder() {
       items.forEach((i, index) => {
         html += `
           <div class="admin-row builder-reorder-row"
-               draggable="true"
                data-row="${i._id}"
                data-index="${index}">
 
@@ -5059,8 +5058,15 @@ function enableChecklistDragReorder() {
   if (!list) return;
 
   let draggedItem = null;
+  let pointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let dragging = false;
 
-  function moveDraggedItemOver(row, clientY) {
+  function moveDraggedItemOver(clientX, clientY) {
+    const target = document.elementFromPoint(clientX, clientY);
+    const row = target && target.closest(".builder-reorder-row");
+    if (!row || row.parentElement !== list) return;
     if (!draggedItem || draggedItem === row) return;
 
     const box = row.getBoundingClientRect();
@@ -5085,42 +5091,55 @@ function enableChecklistDragReorder() {
     }
   }
 
-  if (!list.dataset.dragWheelInstalled) {
-    list.dataset.dragWheelInstalled = "true";
-
-    document.addEventListener(
-      "wheel",
-      function (event) {
-        if (!draggedItem) return;
-        window.scrollBy(0, event.deltaY);
-      },
-      { passive: true },
-    );
+  function startDragging() {
+    if (dragging) return;
+    dragging = true;
+    draggedItem.classList.add("dragging");
   }
 
-  list.querySelectorAll(".builder-reorder-row").forEach((row) => {
-    row.setAttribute("draggable", "true");
+  function onWheel(event) {
+    if (!draggedItem || event.ctrlKey) return;
+    event.preventDefault();
+    startDragging();
+    const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+    window.scrollBy({ top: event.deltaY * multiplier, behavior: "instant" });
+    moveDraggedItemOver(event.clientX, event.clientY);
+  }
 
-    row.addEventListener("dragstart", (e) => {
-      draggedItem = row;
-      row.classList.add("dragging");
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", row.dataset.row || "");
-      }
-    });
+  function endDrag(event) {
+    if (event.pointerId !== pointerId) return;
+    if (draggedItem) draggedItem.classList.remove("dragging");
+    draggedItem = null;
+    pointerId = null;
+    dragging = false;
+    document.removeEventListener("wheel", onWheel);
+  }
 
-    row.addEventListener("dragend", () => {
-      row.classList.remove("dragging");
-      draggedItem = null;
-    });
-
-    row.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      autoScroll(e.clientY);
-      moveDraggedItemOver(row, e.clientY);
-    });
+  list.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || draggedItem) return;
+    if (event.target.closest("button, input, select, textarea, a")) return;
+    const row = event.target.closest(".builder-reorder-row");
+    if (!row || row.parentElement !== list) return;
+    event.preventDefault();
+    draggedItem = row;
+    pointerId = event.pointerId;
+    startX = event.clientX;
+    startY = event.clientY;
+    list.setPointerCapture(pointerId);
+    document.addEventListener("wheel", onWheel, { passive: false });
   });
+
+  list.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pointerId || !draggedItem) return;
+    if (!dragging && Math.hypot(event.clientX - startX, event.clientY - startY) < 5) return;
+    startDragging();
+    autoScroll(event.clientY);
+    moveDraggedItemOver(event.clientX, event.clientY);
+  });
+
+  list.addEventListener("pointerup", endDrag);
+  list.addEventListener("pointercancel", endDrag);
+  list.addEventListener("lostpointercapture", endDrag);
 }
 
 function moveChecklistBuilderItem(button, direction) {
