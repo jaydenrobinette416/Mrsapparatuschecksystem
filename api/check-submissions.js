@@ -337,7 +337,7 @@ module.exports = async function handler(req, res) {
         try {
           await publishNtfy({
             title: `${submission.unit} problem reported`,
-            message: `A problem was reported during the apparatus check for Base ${submission.base}. Open RescueOps to view details.`,
+            message: `A problem was reported during the apparatus check for Base ${submission.base}:\n\n${submission.issueDescription}`,
             priority: "high",
             tags: ["warning"]
           });
@@ -393,6 +393,37 @@ module.exports = async function handler(req, res) {
                 }
               }
             );
+          }
+
+          if (submittedServiceMileage) {
+            const serviceSchedule = db.collection("serviceSchedule");
+            const atOilChangeFilter = {
+              unit: submission.unit,
+              type: /^MILES$/i,
+              serviceItem: /\bAT\s+oil\s+change\b/i
+            };
+            const dueMileageUpdate = await serviceSchedule.updateMany(
+              atOilChangeFilter,
+              {
+                $set: {
+                  dueAt: submittedServiceMileage,
+                  updatedAt: now
+                }
+              }
+            );
+
+            if (!dueMileageUpdate.matchedCount) {
+              await serviceSchedule.insertOne({
+                unit: submission.unit,
+                serviceItem: "AT Oil Change",
+                type: "MILES",
+                currentValue: submittedMileage,
+                dueAt: submittedServiceMileage,
+                active: true,
+                createdAt: now,
+                updatedAt: now
+              });
+            }
           }
         } catch (error) {
           console.error("Mileage sync failed after apparatus check submission:", error);

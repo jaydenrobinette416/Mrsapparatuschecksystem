@@ -6939,7 +6939,8 @@ function renderFleetInfo(units) {
 function fleetServiceMileageHtml(unitInfo) {
   const services = Array.isArray(unitInfo.serviceItems) ? unitInfo.serviceItems : [];
   const rows = services.map(service => {
-    const current = Number(String(service.currentValue || "").replace(/,/g, ""));
+    const currentValue = String(unitInfo.mileage || "").trim() || service.currentValue;
+    const current = Number(String(currentValue || "").replace(/,/g, ""));
     const due = Number(String(service.dueAt || "").replace(/,/g, ""));
     if (!Number.isFinite(current) || !Number.isFinite(due)) return "";
 
