@@ -3953,6 +3953,11 @@ function openAdmin(addToHistory = true) {
         <div class="muted">View latest submitted checks</div>
       </div>
 
+      <div class="admin-card" onclick="loadSealHistory()">
+        <div class="unit-name">Seal Log</div>
+        <div class="muted">Seal numbers entered and changes</div>
+      </div>
+
       <div class="admin-card" onclick="loadDailyReports()">
         <div class="unit-name">Daily Reports</div>
         <div class="muted">Export or print daily checkoffs</div>
@@ -6009,6 +6014,45 @@ function viewCheckDetails(checkId) {
 
       document.getElementById("adminResults").innerHTML =
         renderChecklistStyleReport(check, checkId);
+    })
+    .catch((error) => {
+      alert(error.message);
+    });
+}
+
+function loadSealHistory() {
+  const results = document.getElementById("adminResults");
+  results.innerHTML = `<p style="text-align:center;color:#60a5fa;">Loading seal log...</p>`;
+
+  fetch(API_URL + "/api/check-submissions?sealHistory=true")
+    .then((res) => res.json())
+    .then((data) => {
+      if (!data.ok) {
+        throw new Error(data.error || "Could not load the seal log.");
+      }
+
+      let html = `<div class="section-title">Seal Log</div>`;
+
+      if (!data.history.length) {
+        html += `<div class="admin-row">No seal numbers recorded yet.</div>`;
+      }
+
+      data.history.forEach((entry) => {
+        const location = [entry.section, entry.shelf, entry.item]
+          .filter(Boolean)
+          .join(" > ");
+        html += `
+          <div class="admin-row">
+            <strong>${escapeHtml(entry.unit)} - Base ${escapeHtml(entry.base)}</strong><br>
+            ${escapeHtml(location)}<br>
+            <strong>${escapeHtml(entry.slot)}:</strong> ${escapeHtml(entry.sealNumber)}
+            ${entry.changed ? `<span class="pill">CHANGED from ${escapeHtml(entry.previousSealNumber)}</span>` : ""}<br>
+            <span class="muted">${escapeHtml(entry.checkedBy)} - ${escapeHtml(entry.checkDate)} ${escapeHtml(entry.checkTime)}</span>
+          </div>
+        `;
+      });
+
+      results.innerHTML = html;
     })
     .catch((error) => {
       alert(error.message);

@@ -1,5 +1,6 @@
 const { MongoClient } = require("mongodb");
 const publishNtfy = require("../lib/ntfy");
+const { trackSeals } = require("../lib/seals");
 
 let cachedDb = null;
 
@@ -88,7 +89,7 @@ function getSubmittedServiceMileage(responses) {
   return getSubmittedMileageValue(responses, new Set(["service mileage"]));
 }
 
-async function notifyAtOilChangesWithin500Miles(db, unit, currentMileage) {
+async function notifyAtOilChangesWithin500Miles(db, base, unit, currentMileage) {
   const serviceSchedule = db.collection("serviceSchedule");
   const services = await serviceSchedule.find({
     unit,
@@ -135,6 +136,8 @@ async function notifyAtOilChangesWithin500Miles(db, unit, currentMileage) {
 
     try {
       await publishNtfy({
+        base,
+        category: "VEHICLE",
         title: `${unit} Service due`,
         message: `Service due for ${unit} is ${distance} (scheduled at ${dueMileage.toLocaleString("en-US")} miles).`,
         priority: remaining <= 0 ? "high" : "default",
@@ -239,6 +242,17 @@ module.exports = async function handler(req, res) {
     }
 
 
+    if (req.method === "GET" && req.query.sealHistory === "true") {
+      const history = await db
+        .collection("sealHistory")
+        .find({})
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .toArray();
+
+      return res.status(200).json({ ok: true, history });
+    }
+
     if (req.method === "GET") {
       const unit = req.query.unit;
       const base = req.query.base;
@@ -336,6 +350,8 @@ module.exports = async function handler(req, res) {
       if (submission.issueReported) {
         try {
           await publishNtfy({
+            base: submission.base,
+            category: "VEHICLE",
             title: `${submission.unit} problem reported`,
             message: `A problem was reported during the apparatus check for Base ${submission.base}:\n\n${submission.issueDescription}`,
             priority: "high",
@@ -345,6 +361,13 @@ module.exports = async function handler(req, res) {
           console.error("ntfy reported-problem notification failed:", error);
           notificationErrors.push(`Problem notification failed: ${error.message}`);
         }
+      }
+
+      try {
+        await trackSeals(db, submission);
+      } catch (error) {
+        console.error("Seal tracking failed:", error);
+        notificationErrors.push(`Seal tracking failed: ${error.message}`);
       }
 
       const draftUsername = String(body.username || "").trim();
@@ -434,7 +457,7 @@ module.exports = async function handler(req, res) {
       if (submittedMileage) {
         try {
           notificationErrors.push(
-            ...await notifyAtOilChangesWithin500Miles(db, submission.unit, submittedMileage)
+            ...await notifyAtOilChangesWithin500Miles(db, submission.base, submission.unit, submittedMileage)
           );
         } catch (error) {
           console.error("ntfy AT oil change reminder check failed:", error);
